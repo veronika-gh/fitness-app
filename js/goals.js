@@ -39,13 +39,19 @@ export function weekStart(iso) {
   return isoAddDays(iso, -dow);
 }
 
-async function latestWeight() {
-  const rows = await db.getAll('bodyWeight');
-  rows.sort((a, b) => a.date.localeCompare(b.date));
-  const last = rows[rows.length - 1];
-  if (last) return last.kg;
-  const prof = await db.get('settings', 'profile');
-  return prof?.value?.weightKg ?? null;
+// Vek v rokoch k dnešku z dátumu narodenia (YYYY-MM-DD).
+export function ageFrom(birthDate, today = new Date()) {
+  const [y, m, d] = birthDate.split('-').map(Number);
+  let age = today.getFullYear() - y;
+  if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) age--;
+  return age;
+}
+
+// Posledná zapísaná hodnota danej veličiny k dátumu (merania nemusia mať všetky hodnoty).
+async function latestValue(key, upTo) {
+  const rows = (await db.getAll('bodyWeight')).filter((r) => r[key] != null && r.date <= upTo);
+  rows.sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || '').localeCompare(b.createdAt || ''));
+  return rows.length ? rows[rows.length - 1][key] : null;
 }
 
 const sum = (rows, key) => rows.reduce((a, r) => a + (Number(r[key]) || 0), 0);
@@ -54,21 +60,26 @@ const sum = (rows, key) => rows.reduce((a, r) => a + (Number(r[key]) || 0), 0);
 export async function dailyGoals(date) {
   const P = await getParams();
   const profile = (await db.get('settings', 'profile'))?.value;
-  const kg = await latestWeight();
+  const kg = await latestValue('kg', date);
   const food = await db.byDateRange('foodLog', date, date);
   const journal = await db.get('journal', date);
 
-  let kcalGoal = null;
-  if (profile?.heightCm && profile?.age && kg) {
-    kcalGoal = Math.round(bmrFemale(kg, profile.heightCm, profile.age) * (profile.pal || 1.4));
+  // Bazálny metabolizmus: z merania (ak si to zvolila a existuje), inak Mifflin-St Jeor.
+  const age = profile?.birthDate ? ageFrom(profile.birthDate) : profile?.age;
+  let bmr = null, bmrMissing = null;
+  if (profile?.bmrSource === 'measured') bmr = await latestValue('bmrKcal', date);
+  if (bmr == null) {
+    if (profile?.heightCm && age && kg) bmr = bmrFemale(kg, profile.heightCm, age);
+    else bmrMissing = 'Doplň výšku, dátum narodenia a váhu v profile.';
   }
+  const kcalGoal = bmr ? Math.round(bmr * (profile?.pal || 1.4)) : null;
 
   return [
     { key: 'kcal', label: 'Energia', unit: 'kcal', value: sum(food, 'kcal'), goal: kcalGoal, overLimit: 110,
-      missing: kcalGoal ? null : 'Doplň profil (výška, vek, váha) – pribudne vo Výžive.' },
+      missing: bmrMissing, link: '#profil' },
     { key: 'protein', label: 'Bielkoviny', unit: 'g', value: sum(food, 'protein'),
       goal: kg ? Math.round(P.proteinGPerKg.value * kg) : null,
-      missing: kg ? null : 'Zapíš si telesnú váhu.' },
+      missing: kg ? null : 'Zapíš si váhu v meraniach.', link: '#profil' },
     { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value },
     { key: 'water', label: 'Voda', unit: 'l', value: Number(journal?.waterL) || 0, goal: P.waterL.value },
     { key: 'sleep', label: 'Spánok', unit: 'h', value: Number(journal?.sleepH) || 0, goal: P.sleepH.value },

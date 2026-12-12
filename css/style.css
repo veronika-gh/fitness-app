@@ -205,3 +205,16 @@ nav a.active { color: var(--accent); }
 .progress.over .fill, .dot.over { background: var(--over); }
 .progress.over strong, .over-note { color: var(--over-text); font-weight: 700; }
 .over-note { margin: 4px 0 0; }
+
+/* Merania */
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.stat-val { font-size: 22px; font-weight: 700; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 11px; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.chart .pt { fill: var(--accent); }
+.list-item { display: block; padding: 10px 0; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.list-item:first-of-type { border-top: 0; }
+.list-item span { display: block; }
+.block { display: block; margin-top: 4px; font-weight: 400; }

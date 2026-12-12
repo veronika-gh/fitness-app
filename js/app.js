@@ -3,60 +3,21 @@ import { SOURCES, RULES, STATUS_LABEL, PARAMS, TIP_AREAS } from './sources.js';
 import { getParams, safeUrl } from './params.js';
 import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js';
 
-// ---------- Pomocné funkcie ----------
-const $ = (sel, root = document) => root.querySelector(sel);
-
-// Bezpečné vytvorenie elementu: h('div', {class:'x', onclick: fn}, 'text', child…)
-export function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) {
-    if (c == null || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
-  return el;
-}
-
-export function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => (t.hidden = true), 3000);
-}
-
-export function todayISO(d = new Date()) {
-  const z = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
-}
-
-export function fmtDate(iso) {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('sk-SK', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' });
-}
-
-// Odkaz na zdroj – zobrazí sa pri každom odporúčaní.
-export function sourceRef(key) {
-  const s = SOURCES[key];
-  if (!s) return h('span', { class: 'src unverified' }, 'Zdroj: pravidlo appky (neoverené)');
-  const url = s.doi ? `https://doi.org/${s.doi}` : null;
-  return h('span', { class: 'src' }, 'Zdroj: ', url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, s.cite) : s.cite);
-}
+import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
+import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
+export { h, toast, todayISO } from './ui.js';
 
 // ---------- Obrazovky ----------
 const VIEWS = {
   prehlad: { title: 'Prehľad', render: renderOverview },
   cvicenie: { title: 'Cvičenie', render: () => sectionStub('Cvičenie', 'Kalendár tréningov, šablóny od trénera, zápis sérií a história pribudnú v etape 2.') },
-  vyziva: { title: 'Výživa', render: () => sectionStub('Výživa', 'Jedálniček, potraviny z obalu, zápis jedla, telesná váha a výpočet kalórií pribudnú v etape 3.') },
+  vyziva: { title: 'Výživa', render: () => sectionStub('Výživa', 'Jedálniček, potraviny z obalu a zápis jedla pribudnú v etape 3. Váhu a zloženie tela zapisuješ v Prehľad → Profil a merania.') },
   zdravie: { title: 'Zdravie', render: () => sectionStub('Zdravie', 'Denník energie, spánku a príznakov, import z Apple Zdravia a zdravotný súhrn pribudnú v etape 4.') },
   viac: { title: 'Viac', render: renderMore },
   zdroje: { title: 'Zdroje', render: renderSources, parent: 'viac' },
   tipy: { title: 'Pravidlá a moje tipy', render: renderTips, parent: 'viac' },
+  profil: { title: 'Profil a merania', render: renderProfile, parent: 'prehlad' },
+  meranie: { title: 'Meranie', render: renderMeasureForm, parent: 'profil' },
   tip: { title: 'Tip', render: renderTipForm, parent: 'tipy' },
 };
 
@@ -84,9 +45,6 @@ function tipCard(t) {
   );
 }
 
-function fmtNum(v) {
-  return Number(v).toLocaleString('sk-SK', { maximumFractionDigits: 2 });
-}
 
 async function renderTips() {
   const params = await getParams();
@@ -212,7 +170,7 @@ export function progressRow(g) {
   if (pct === null) {
     return h('div', { class: 'progress' },
       h('div', { class: 'progress-head' }, h('span', {}, g.label), h('span', { class: 'muted' }, '—')),
-      h('p', { class: 'small muted' }, g.missing || 'Cieľ nie je nastavený.'));
+      h('p', { class: 'small muted' }, g.missing || 'Cieľ nie je nastavený.', g.link ? [' ', h('a', { href: g.link }, 'Otvoriť profil')] : null));
   }
   const lvl = level(pct, g.overLimit);
   const fill = h('div', { class: 'fill' });
@@ -236,7 +194,7 @@ async function renderOverview() {
   const last = await db.get('settings', 'lastBackup');
   const days = last ? Math.floor((Date.now() - new Date(last.value).getTime()) / 864e5) : null;
   const today = todayISO();
-  const [daily, weekly] = await Promise.all([dailyGoals(today), weeklyGoals(today)]);
+  const [daily, weekly, since] = await Promise.all([dailyGoals(today), weeklyGoals(today), daysSinceLastMeasurement()]);
   return h('div', {},
     h('section', { class: 'card' },
       h('h2', {}, 'Dnes – ' + fmtDate(today)),
@@ -247,6 +205,14 @@ async function renderOverview() {
     h('section', { class: 'card' },
       h('h2', {}, 'Tento týždeň'),
       weekly.map(progressRow),
+    ),
+    h('section', { class: 'card' + (since === null || since >= MEASURE_REMIND_DAYS ? ' warn' : '') },
+      h('h3', {}, 'Profil a merania'),
+      h('p', {}, since === null ? 'Zatiaľ nemáš žiadne meranie tela.' :
+        since >= MEASURE_REMIND_DAYS ? `Posledné meranie pred ${since} dňami – čas na nové.` : `Posledné meranie pred ${since} ${since === 1 ? 'dňom' : 'dňami'}.`),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn', href: '#meranie' }, '+ Nové meranie'),
+        h('a', { class: 'btn secondary', href: '#profil' }, 'Vývoj a profil')),
     ),
     h('section', { class: 'card' + (days === null || days > 7 ? ' warn' : '') },
       h('h3', {}, 'Záloha'),
