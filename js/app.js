@@ -1,0 +1,408 @@
+import * as db from './db.js';
+import { SOURCES, RULES, STATUS_LABEL, PARAMS, TIP_AREAS } from './sources.js';
+import { getParams, safeUrl } from './params.js';
+import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js';
+
+// ---------- Pomocné funkcie ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+
+// Bezpečné vytvorenie elementu: h('div', {class:'x', onclick: fn}, 'text', child…)
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+export function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => (t.hidden = true), 3000);
+}
+
+export function todayISO(d = new Date()) {
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+
+export function fmtDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('sk-SK', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' });
+}
+
+// Odkaz na zdroj – zobrazí sa pri každom odporúčaní.
+export function sourceRef(key) {
+  const s = SOURCES[key];
+  if (!s) return h('span', { class: 'src unverified' }, 'Zdroj: pravidlo appky (neoverené)');
+  const url = s.doi ? `https://doi.org/${s.doi}` : null;
+  return h('span', { class: 'src' }, 'Zdroj: ', url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, s.cite) : s.cite);
+}
+
+// ---------- Obrazovky ----------
+const VIEWS = {
+  prehlad: { title: 'Prehľad', render: renderOverview },
+  cvicenie: { title: 'Cvičenie', render: () => sectionStub('Cvičenie', 'Kalendár tréningov, šablóny od trénera, zápis sérií a história pribudnú v etape 2.') },
+  vyziva: { title: 'Výživa', render: () => sectionStub('Výživa', 'Jedálniček, potraviny z obalu, zápis jedla, telesná váha a výpočet kalórií pribudnú v etape 3.') },
+  zdravie: { title: 'Zdravie', render: () => sectionStub('Zdravie', 'Denník energie, spánku a príznakov, import z Apple Zdravia a zdravotný súhrn pribudnú v etape 4.') },
+  viac: { title: 'Viac', render: renderMore },
+  zdroje: { title: 'Zdroje', render: renderSources, parent: 'viac' },
+  tipy: { title: 'Pravidlá a moje tipy', render: renderTips, parent: 'viac' },
+  tip: { title: 'Tip', render: renderTipForm, parent: 'tipy' },
+};
+
+// Vlastné tipy pre danú oblasť – zobrazia sa v sekciách Cvičenie / Výživa / Zdravie.
+export async function tipsFor(area) {
+  const tips = (await db.getAll('tips')).filter((t) => t.active && (t.area === area || t.area === 'Všeobecné'));
+  return tips.map(tipCard);
+}
+
+function tipSourceEl(t) {
+  const url = safeUrl(t.url);
+  if (!t.source && !url) return null;
+  return h('span', { class: 'src mine' }, 'Tvoj zdroj: ',
+    t.source || '', url ? [t.source ? ' – ' : '', h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'odkaz')] : null);
+}
+
+function tipCard(t) {
+  const p = t.param ? PARAMS[t.param] : null;
+  return h('div', { class: 'rule' + (t.active ? '' : ' inactive') },
+    t.title ? h('p', {}, h('strong', {}, t.title)) : null,
+    t.text ? h('p', {}, t.text) : null,
+    p ? h('p', { class: 'small' }, `Mení: ${p.label} → ${fmtNum(t.value)} ${p.unit}`) : null,
+    h('span', { class: 'badge mine' }, 'Môj tip'), ' ', h('span', { class: 'small muted' }, t.area),
+    tipSourceEl(t),
+  );
+}
+
+function fmtNum(v) {
+  return Number(v).toLocaleString('sk-SK', { maximumFractionDigits: 2 });
+}
+
+async function renderTips() {
+  const params = await getParams();
+  const tips = (await db.getAll('tips')).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  const byArea = {};
+  for (const p of Object.values(params)) (byArea[p.area] ||= []).push(p);
+
+  return h('div', {},
+    h('section', { class: 'card' },
+      h('p', {}, 'Tu si môžeš pridať vlastný tip alebo odporúčanie z výskumu. Tip môže zmeniť niektoré číslo, podľa ktorého appka plánuje cvičenie a stravu. Zdroj je nepovinný.'),
+      h('a', { class: 'btn', href: '#tip' }, '+ Pridať tip'),
+    ),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Moje tipy'),
+      tips.length ? tips.map((t) => h('div', {},
+        tipCard(t),
+        h('div', { class: 'row' },
+          h('a', { class: 'btn secondary small-btn', href: '#tip?' + encodeURIComponent(t.id) }, 'Upraviť'),
+          h('button', { class: 'btn secondary small-btn', onclick: async () => {
+            t.active = !t.active; t.updatedAt = new Date().toISOString();
+            await db.put('tips', t); route();
+          } }, t.active ? 'Vypnúť' : 'Zapnúť'),
+        ),
+      )) : h('p', { class: 'muted' }, 'Zatiaľ žiadne.'),
+    ),
+    Object.entries(byArea).map(([area, list]) => h('section', { class: 'card' },
+      h('h2', {}, 'Čísla – ' + area),
+      list.map((p) => h('div', { class: 'rule' },
+        h('p', {}, h('strong', {}, `${p.label}: ${fmtNum(p.value)} ${p.unit}`)),
+        p.overriddenBy
+          ? [h('span', { class: 'badge mine' }, 'Podľa tvojho tipu'), ' ',
+             h('span', { class: 'small muted' }, `(predvolené: ${fmtNum(p.def)} ${p.unit})`),
+             tipSourceEl(p.overriddenBy)]
+          : [h('span', { class: 'badge ' + p.status }, STATUS_LABEL[p.status]), ' ', sourceRef(p.src)],
+      )),
+    )),
+  );
+}
+
+async function renderTipForm() {
+  const id = decodeURIComponent(location.hash.split('?')[1] || '');
+  const t = (id && (await db.get('tips', id))) || { id: db.newId(), area: 'Všeobecné', active: true };
+  const isNew = !id;
+
+  const area = h('select', { name: 'area' }, TIP_AREAS.map((a) => h('option', { value: a, selected: a === t.area }, a)));
+  const param = h('select', { name: 'param' },
+    h('option', { value: '' }, '— nemení žiadne číslo —'),
+    Object.entries(PARAMS).map(([k, p]) => h('option', { value: k, selected: k === t.param }, `${p.area}: ${p.label} (${p.unit})`)));
+  const value = h('input', { name: 'value', type: 'number', step: 'any', inputmode: 'decimal', value: t.value ?? '' });
+  const hint = h('p', { class: 'small muted' });
+  const valueWrap = h('label', {}, 'Nová hodnota', value, hint);
+  const syncParam = () => {
+    const p = PARAMS[param.value];
+    valueWrap.hidden = !p;
+    if (p) {
+      hint.textContent = `Predvolené: ${fmtNum(p.def)} ${p.unit}. Povolený rozsah ${fmtNum(p.min)}–${fmtNum(p.max)}.`;
+      value.min = p.min; value.max = p.max;
+    }
+  };
+  param.addEventListener('change', syncParam);
+  syncParam();
+
+  const form = h('form', { class: 'card form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const p = PARAMS[f.get('param')];
+    const v = f.get('value') === '' ? null : Number(String(f.get('value')).replace(',', '.'));
+    if (p && !(Number.isFinite(v) && v >= p.min && v <= p.max)) {
+      toast(`Hodnota musí byť medzi ${fmtNum(p.min)} a ${fmtNum(p.max)} ${p.unit}.`);
+      return;
+    }
+    if (!String(f.get('title')).trim() && !String(f.get('text')).trim() && !p) {
+      toast('Vyplň aspoň názov, text alebo zmenu čísla.');
+      return;
+    }
+    Object.assign(t, {
+      title: String(f.get('title')).trim(),
+      text: String(f.get('text')).trim(),
+      source: String(f.get('source')).trim(),
+      url: String(f.get('url')).trim(),
+      area: f.get('area'),
+      param: p ? f.get('param') : null,
+      value: p ? v : null,
+      updatedAt: new Date().toISOString(),
+      createdAt: t.createdAt || new Date().toISOString(),
+    });
+    await db.put('tips', t);
+    toast('Tip uložený.');
+    location.hash = 'tipy';
+  } },
+    h('p', { class: 'small muted' }, 'Všetky polia sú nepovinné – vyplň, čo chceš.'),
+    h('label', {}, 'Názov', h('input', { name: 'title', value: t.title || '', maxlength: 120 })),
+    h('label', {}, 'Čo hovorí (vlastnými slovami)', h('textarea', { name: 'text', rows: 4 }, t.text || '')),
+    h('label', {}, 'Zdroj (napr. autori, rok, časopis)', h('input', { name: 'source', value: t.source || '' })),
+    h('label', {}, 'Odkaz', h('input', { name: 'url', type: 'url', inputmode: 'url', placeholder: 'https://', value: t.url || '' })),
+    h('label', {}, 'Oblasť', area),
+    h('label', {}, 'Zmeniť číslo v appke', param),
+    valueWrap,
+    h('p', { class: 'small muted' }, 'Vlastné tipy appka neoveruje.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'submit' }, 'Uložiť'),
+      !isNew ? h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+        if (!confirm('Naozaj zmazať tento tip?')) return;
+        await db.del('tips', t.id); toast('Tip zmazaný.'); location.hash = 'tipy';
+      } }, 'Zmazať') : null,
+    ),
+  );
+  return form;
+}
+
+async function sectionStub(area, text) {
+  const tips = await tipsFor(area);
+  return h('div', {},
+    placeholder(text),
+    tips.length ? h('section', { class: 'card' }, h('h2', {}, 'Moje tipy'), tips) : null,
+  );
+}
+
+// Riadok s ukazovateľom plnenia cieľa.
+export function progressRow(g) {
+  const fmt = (v) => Number(v).toLocaleString('sk-SK', { maximumFractionDigits: 1 });
+  const pct = percent(g.value, g.goal);
+  if (pct === null) {
+    return h('div', { class: 'progress' },
+      h('div', { class: 'progress-head' }, h('span', {}, g.label), h('span', { class: 'muted' }, '—')),
+      h('p', { class: 'small muted' }, g.missing || 'Cieľ nie je nastavený.'));
+  }
+  const lvl = level(pct, g.overLimit);
+  const fill = h('div', { class: 'fill' });
+  fill.style.width = Math.min(pct, 100) + '%'; // cez CSSOM – CSP nepovoľuje atribút style
+  return h('div', { class: 'progress ' + lvl },
+    h('div', { class: 'progress-head' },
+      h('span', {}, g.label),
+      h('span', {}, `${fmt(g.value)} / ${fmt(g.goal)} ${g.unit} · `, h('strong', {}, pct + ' %'))),
+    h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(pct, 100),
+      'aria-label': `${g.label} ${pct} % – ${LEVEL_LABEL[lvl]}` },
+      fill),
+  );
+}
+
+function placeholder(text) {
+  return h('section', { class: 'card' }, h('p', { class: 'muted' }, text));
+}
+
+async function renderOverview() {
+  const last = await db.get('settings', 'lastBackup');
+  const days = last ? Math.floor((Date.now() - new Date(last.value).getTime()) / 864e5) : null;
+  const today = todayISO();
+  const [daily, weekly] = await Promise.all([dailyGoals(today), weeklyGoals(today)]);
+  return h('div', {},
+    h('section', { class: 'card' },
+      h('h2', {}, 'Dnes – ' + fmtDate(today)),
+      daily.map(progressRow),
+      h('p', { class: 'small muted legend' },
+        h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), 'Energia nad 110 % = prekročené (oranžová).'),
+    ),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Tento týždeň'),
+      weekly.map(progressRow),
+    ),
+    h('section', { class: 'card' + (days === null || days > 7 ? ' warn' : '') },
+      h('h3', {}, 'Záloha'),
+      h('p', {}, days === null ? 'Ešte si nespravila zálohu. Dáta sú len v tomto zariadení – zálohuj pravidelne.' :
+        `Posledná záloha pred ${days} ${days === 1 ? 'dňom' : 'dňami'}.`),
+      h('a', { class: 'btn', href: '#viac' }, 'Prejsť na zálohu'),
+    ),
+  );
+}
+
+async function renderMore() {
+  const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
+  const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+  const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: onImportFile });
+
+  return h('div', {},
+    h('section', { class: 'card' },
+      h('h2', {}, 'Záloha dát'),
+      h('p', { class: 'muted' }, 'Záloha je jeden súbor .json so všetkými tvojimi dátami. Ulož si ho do Súborov / iCloud Drive. Neposiela sa nikam automaticky.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: onExport }, 'Exportovať zálohu'),
+        h('button', { class: 'btn secondary', onclick: () => fileInput.click() }, 'Importovať zálohu'),
+      ),
+      fileInput,
+    ),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Úložisko'),
+      h('p', {}, persisted === null ? 'Prehliadač nehlási stav úložiska.' :
+        persisted ? 'Úložisko je trvalé – prehliadač ho sám nezmaže.' :
+        'Úložisko nie je označené ako trvalé. Na iPhone pridaj appku na plochu a pravidelne zálohuj.'),
+      est ? h('p', { class: 'muted' }, `Využité: ${(est.usage / 1024 / 1024).toFixed(2)} MB`) : null,
+    ),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Pravidlá a moje tipy'),
+      h('p', { class: 'muted' }, 'Čísla, podľa ktorých appka plánuje. Pridaj vlastný tip z výskumu a prispôsob ich.'),
+      h('a', { class: 'btn secondary', href: '#tipy' }, 'Otvoriť'),
+    ),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Zdroje a overenie čísel'),
+      h('p', { class: 'muted' }, 'Všetky pravidlá, ktoré appka používa, s citáciou a stavom overenia.'),
+      h('a', { class: 'btn secondary', href: '#zdroje' }, 'Zobraziť zdroje'),
+    ),
+    h('section', { class: 'card' },
+      h('p', { class: 'muted small' }, 'Appka neposkytuje lekársku radu. Pri zdravotných otázkach sa obráť na lekára.'),
+    ),
+  );
+}
+
+function renderSources() {
+  const groups = {};
+  for (const r of RULES) (groups[r.area] ||= []).push(r);
+  return h('div', {},
+    h('section', { class: 'card' },
+      h('p', {}, 'Čísla sú overené v pôvodných publikáciách (PubMed, PubMed Central, EFSA). Pri každom je uvedené, či bolo overené v plnom texte, len v abstrakte, alebo vôbec.'),
+    ),
+    Object.entries(groups).map(([area, rules]) =>
+      h('section', { class: 'card' },
+        h('h3', {}, area),
+        rules.map((r) => h('div', { class: 'rule' },
+          h('p', {}, r.text),
+          h('span', { class: 'badge ' + r.status }, STATUS_LABEL[r.status]),
+          ' ',
+          sourceRef(r.src),
+        )),
+      )),
+  );
+}
+
+// ---------- Záloha ----------
+function downloadFile(file) {
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: file.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// Na iPhone/iPade otvorí ponuku Zdieľať (Uložiť do Súborov). Inde, alebo keď
+// zdieľanie zlyhá (napr. „Permission denied" vo Windows), súbor stiahne.
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+async function onExport() {
+  let file;
+  try {
+    const data = await db.exportAll();
+    const name = `fitness-zaloha-${todayISO()}.json`;
+    file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
+  } catch (e) {
+    console.error(e);
+    toast('Export zlyhal: ' + e.message);
+    return;
+  }
+  let shared = false;
+  if (IS_IOS && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: file.name });
+      shared = true;
+    } catch (e) {
+      if (e.name === 'AbortError') return; // používateľka zrušila
+      console.warn('Zdieľanie zlyhalo, sťahujem súbor:', e);
+    }
+  }
+  if (!shared) downloadFile(file);
+  await db.put('settings', { id: 'lastBackup', value: new Date().toISOString() });
+  toast(shared ? 'Záloha je pripravená.' : 'Záloha sa stiahla: ' + file.name);
+}
+
+async function onImportFile(ev) {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  try {
+    const obj = JSON.parse(await file.text());
+    const counts = db.inspectBackup(obj);
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const when = obj.exportedAt ? new Date(obj.exportedAt).toLocaleString('sk-SK') : 'neznámy dátum';
+    if (!confirm(`Záloha z ${when} obsahuje ${total} záznamov.\n\nImport NAHRADÍ všetky súčasné dáta v appke. Pokračovať?`)) return;
+    await db.importAll(obj);
+    toast('Záloha bola obnovená.');
+    route();
+  } catch (e) {
+    console.error(e);
+    toast(e instanceof SyntaxError ? 'Súbor nie je platný JSON.' : e.message);
+  }
+}
+
+// ---------- Navigácia ----------
+async function route() {
+  const key = location.hash.slice(1).split('?')[0] || 'prehlad';
+  const view = VIEWS[key] || VIEWS.prehlad;
+  $('#title').textContent = view.title;
+  $('#back').hidden = !view.parent;
+  $('#back').onclick = () => (location.hash = view.parent);
+  let active = key;
+  while (VIEWS[active]?.parent) active = VIEWS[active].parent;
+  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + active));
+  const main = $('#main');
+  try {
+    const content = await view.render();
+    main.replaceChildren(content);
+  } catch (e) {
+    console.error(e);
+    main.replaceChildren(h('section', { class: 'card warn' }, 'Chyba: ' + e.message));
+  }
+  window.scrollTo(0, 0);
+}
+
+async function init() {
+  window.addEventListener('hashchange', route);
+  await db.openDB();
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  route();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW:', e));
+  }
+}
+
+init();

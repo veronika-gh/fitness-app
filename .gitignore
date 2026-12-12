@@ -1,0 +1,9 @@
+# Súkromné dáta – NIKDY nepridávať do repozitára
+*.json
+!manifest.webmanifest
+sukromne/
+private/
+*.zip
+*.xml
+*.csv
+*.pdf

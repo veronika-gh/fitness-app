@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Fitness">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'">
+  <title>Fitness</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <button id="back" class="back" hidden aria-label="Späť">‹</button>
+    <h1 id="title">Fitness</h1>
+  </header>
+  <main id="main"></main>
+  <nav>
+    <a href="#prehlad">Prehľad</a>
+    <a href="#cvicenie">Cvičenie</a>
+    <a href="#vyziva">Výživa</a>
+    <a href="#zdravie">Zdravie</a>
+    <a href="#viac">Viac</a>
+  </nav>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Appka potrebuje zapnutý JavaScript.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

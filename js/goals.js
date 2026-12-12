@@ -1,0 +1,94 @@
+// Denné a týždenné ciele a ich plnenie.
+// Farby: ≥ 90 % zelená, 70–89 % oranžová, < 70 % červená.
+import * as db from './db.js';
+import { getParams } from './params.js';
+
+export const PAL_LEVELS = [
+  { value: 1.4, label: 'Sedavý (1,4)' },
+  { value: 1.6, label: 'Stredne aktívny (1,6)' },
+  { value: 1.8, label: 'Aktívny (1,8)' },
+  { value: 2.0, label: 'Veľmi aktívny (2,0)' },
+];
+
+// Mifflin-St Jeor (1990), ženy: 10 × kg + 6,25 × cm − 5 × vek − 161.
+export function bmrFemale(kg, cm, age) {
+  return 10 * kg + 6.25 * cm - 5 * age - 161;
+}
+
+// overLimit: nad túto hranicu (v %) je cieľ prekročený → oranžová (napr. kalórie).
+export function level(pct, overLimit = null) {
+  if (overLimit && pct > overLimit) return 'over';
+  if (pct >= 90) return 'good';
+  if (pct >= 70) return 'mid';
+  return 'low';
+}
+
+export const LEVEL_LABEL = { good: 'splnené', mid: 'takmer', low: 'nedostatočne', over: 'prekročené' };
+
+export function isoAddDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  const z = (x) => String(x).padStart(2, '0');
+  return `${dt.getFullYear()}-${z(dt.getMonth() + 1)}-${z(dt.getDate())}`;
+}
+
+// Pondelok týždňa, do ktorého patrí dátum.
+export function weekStart(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; // 0 = pondelok
+  return isoAddDays(iso, -dow);
+}
+
+async function latestWeight() {
+  const rows = await db.getAll('bodyWeight');
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  const last = rows[rows.length - 1];
+  if (last) return last.kg;
+  const prof = await db.get('settings', 'profile');
+  return prof?.value?.weightKg ?? null;
+}
+
+const sum = (rows, key) => rows.reduce((a, r) => a + (Number(r[key]) || 0), 0);
+
+// Vráti zoznam cieľov: { key, label, unit, value, goal, missing? }
+export async function dailyGoals(date) {
+  const P = await getParams();
+  const profile = (await db.get('settings', 'profile'))?.value;
+  const kg = await latestWeight();
+  const food = await db.byDateRange('foodLog', date, date);
+  const journal = await db.get('journal', date);
+
+  let kcalGoal = null;
+  if (profile?.heightCm && profile?.age && kg) {
+    kcalGoal = Math.round(bmrFemale(kg, profile.heightCm, profile.age) * (profile.pal || 1.4));
+  }
+
+  return [
+    { key: 'kcal', label: 'Energia', unit: 'kcal', value: sum(food, 'kcal'), goal: kcalGoal, overLimit: 110,
+      missing: kcalGoal ? null : 'Doplň profil (výška, vek, váha) – pribudne vo Výžive.' },
+    { key: 'protein', label: 'Bielkoviny', unit: 'g', value: sum(food, 'protein'),
+      goal: kg ? Math.round(P.proteinGPerKg.value * kg) : null,
+      missing: kg ? null : 'Zapíš si telesnú váhu.' },
+    { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value },
+    { key: 'water', label: 'Voda', unit: 'l', value: Number(journal?.waterL) || 0, goal: P.waterL.value },
+    { key: 'sleep', label: 'Spánok', unit: 'h', value: Number(journal?.sleepH) || 0, goal: P.sleepH.value },
+  ];
+}
+
+export async function weeklyGoals(date) {
+  const P = await getParams();
+  const from = weekStart(date);
+  const to = isoAddDays(from, 6);
+  const done = (await db.byDateRange('workouts', from, to)).filter((w) => w.done);
+  const cardioMin = sum(done.filter((w) => w.type === 'kardio'), 'durationMin');
+  const strengthDays = new Set(done.filter((w) => w.type === 'sila').map((w) => w.date)).size;
+  return [
+    { key: 'cardio', label: 'Kardio', unit: 'min', value: cardioMin, goal: P.cardioMinWeek.value },
+    { key: 'strength', label: 'Silový tréning', unit: 'dni', value: strengthDays, goal: P.strengthDaysWeek.value },
+  ];
+}
+
+export function percent(value, goal) {
+  if (!goal) return null;
+  return Math.round((value / goal) * 100);
+}
