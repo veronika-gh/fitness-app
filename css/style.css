@@ -525,3 +525,9 @@ fieldset, .warn-set { border: 0; background: var(--fill); border-radius: 14px; p
 .seg-btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; font-size: 13.5px; }
 .progress-head > span:last-child { white-space: nowrap; flex: none; }
 .progress-head > span:first-child { min-width: 0; }
+/* Potraviny: názov, pod ním zdroj + výrobca */
+.food-name { display: block; font-weight: 500; }
+.food-meta { display: flex !important; align-items: center; gap: 6px; flex-wrap: wrap; margin: 3px 0 2px; }
+.food-brand { display: inline !important; font-size: 13px; color: var(--muted); font-weight: 600; }
+.food-meta .rtag { width: auto; align-self: auto; }
+.rtag.nd { background: var(--fill); color: var(--muted); font-weight: 600; }

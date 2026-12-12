@@ -64,7 +64,16 @@ async function foods() {
   return own;
 }
 
-const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.ext === 'rohlik' ? h('span', { class: 'rtag rohlik' }, 'Rohlík') : null);
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo')
+  : f.ext === 'rohlik' ? h('span', { class: 'rtag rohlik' }, 'Rohlík')
+  : f.ext === 'nd' ? h('span', { class: 'rtag nd' }, 'NutriDatabáze') : null);
+// Názov + riadok s výrobcom a zdrojom (Rohlík / NutriDatabáze / uvarené jedlo).
+const brandOf = (f) => (f.brand && !f.name.toLowerCase().includes(f.brand.toLowerCase()) ? f.brand : null);
+function foodTitle(f) {
+  const b = brandOf(f), tag = recipeTag(f);
+  return [h('span', { class: 'food-name' }, f.name),
+    b || tag ? h('span', { class: 'food-meta' }, tag, b ? h('span', { class: 'food-brand' }, b) : null) : null];
+}
 
 // ---------- Recepty (uvarené jedlá) ----------
 // Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
@@ -206,7 +215,7 @@ async function recentFoodIds(limit = 15) {
 }
 
 function entryFrom(food, amount, extra) {
-  return { ...extra, foodId: food.id, name: food.name + (food.brand ? ` (${food.brand})` : ''), unit: unitOf(food), grams: amount, ...scale(food.per100, amount) };
+  return { ...extra, foodId: food.id, name: food.name + (brandOf(food) ? ` (${brandOf(food)})` : ''), unit: unitOf(food), grams: amount, ...scale(food.per100, amount) };
 }
 
 // ---------- Hlavná obrazovka Výživa ----------
@@ -331,7 +340,7 @@ export async function renderAddFood() {
       let items = s ? all.filter((f) => norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s))
         : [...recent.map((id) => byId[id]).filter(Boolean), ...all.filter((f) => !recent.includes(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'sk'))];
       list.replaceChildren(...(items.length ? items.map((f) => h('button', { type: 'button', class: 'pick-item', onclick: () => { chosen = f; drawAmount(); } },
-        h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
+        ...foodTitle(f),
         h('span', { class: 'small muted' }, `${r0(f.per100.kcal)} kcal / 100 ${unitOf(f)}`))) : [h('p', { class: 'muted pad' }, all.length ? 'Nič sa nenašlo.' : 'Zatiaľ nemáš žiadne potraviny.')]));
     };
     search.addEventListener('input', draw);
@@ -457,7 +466,7 @@ export async function renderFoods() {
   const drawTabs = () => tabs.replaceChildren(...TABS.map(([k, l]) =>
     h('button', { type: 'button', class: 'seg-btn' + (tab === k ? ' on' : ''), 'aria-pressed': tab === k ? 'true' : 'false', onclick: () => { tab = k; drawTabs(); draw(); } }, l)));
   const row = (f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
-    h('div', { class: 'edit-row-text' }, h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
+    h('div', { class: 'edit-row-text' }, ...foodTitle(f),
       h('span', { class: 'small muted' }, `na 100 ${unitOf(f)}: ${r0(f.per100.kcal)} kcal · B ${r1(f.per100.protein)} · S ${r1(f.per100.carbs)} · T ${r1(f.per100.fat)}`)),
     h('span', { class: 'edit-btn' }, '›'));
   const draw = () => {
