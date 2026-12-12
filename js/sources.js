@@ -53,10 +53,6 @@ export const SOURCES = {
     cite: 'Nariadenie Európskeho parlamentu a Rady (EÚ) č. 1169/2011 o poskytovaní informácií o potravinách spotrebiteľom, príloha XIV (konverzné koeficienty) a príloha XV (poradie údajov).',
     url: 'https://eur-lex.europa.eu/legal-content/SK/TXT/?uri=CELEX:32011R1169',
   },
-  usdaFdc: {
-    cite: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central – SR Legacy (2018). Voľné dielo (CC0 1.0).',
-    url: 'https://fdc.nal.usda.gov/',
-  },
   aasm2015: {
     cite: 'Watson NF, et al. Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the AASM and SRS. Sleep. 2015;38(6):843-844.',
     doi: '10.5665/sleep.4716',
@@ -85,7 +81,6 @@ export const RULES = [
   { area: 'Bielkoviny', text: 'Referenčný príjem (PRI) pre dospelých: 0,83 g/kg/deň.', src: 'efsa2017', status: 'full' },
   { area: 'Makroživiny', text: 'Sacharidy 45–60 % energie, tuky 20–35 % energie, vláknina 25 g/deň (dospelí).', src: 'efsa2017', status: 'full' },
   { area: 'Potraviny', text: 'Kontrola údajov z obalu: energia = 4 kcal/g sacharidy + 4 kcal/g bielkoviny + 9 kcal/g tuky + 2 kcal/g vláknina (ďalšie zložky ako polyoly alebo alkohol majú iné koeficienty). Pri veľkom rozdiele appka upozorní na možný preklep.', src: 'eu1169', status: 'full' },
-  { area: 'Potraviny', text: 'Vstavaná tabuľka 100 základných potravín bez obalu je prevzatá z USDA FoodData Central (SR Legacy). Sacharidy sú prepočítané na EÚ spôsob (USDA „carbohydrate by difference“ mínus vláknina), soľ = sodík × 2,5. Pri niektorých potravinách sú cukry o trochu vyššie ako sacharidy – je to rozdiel metód priamo v zdrojových dátach.', src: 'usdaFdc', status: 'full' },
   { area: 'Voda', text: 'Primeraný celkový príjem vody, ženy: 2,0 l/deň (tehotenstvo 2,3 l/deň), vrátane vody z jedla.', src: 'efsa2017', status: 'full' },
   { area: 'Spánok', text: 'Dospelí by mali spať pravidelne 7 a viac hodín denne. Plný text sa zatiaľ nepodarilo prečítať.', src: 'aasm2015', status: 'unverified' },
 ];

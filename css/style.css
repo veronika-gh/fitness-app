@@ -316,11 +316,9 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .pad { padding: 10px; }
 .pick-item .muted { font-weight: 400; }
 .rtag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--mid) 20%, transparent); color: var(--warn); vertical-align: middle; }
-.rtag.usda { background: color-mix(in srgb, var(--t-kardio) 15%, transparent); color: var(--t-sila); }
 .seg { display: flex; gap: 6px; margin-bottom: 10px; }
 .seg-btn { flex: 1; min-height: 40px; font: inherit; font-weight: 600; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
 .seg-btn.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.cat-h { margin: 14px 0 4px; font-size: 15px; color: var(--muted); }
 .rtag.nd { background: color-mix(in srgb, var(--t-panvove) 15%, transparent); color: var(--t-panvove); }
 .nd-card { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .nd-card ol { padding-left: 20px; margin: 6px 0 10px; }

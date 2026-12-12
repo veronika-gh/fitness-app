@@ -4,7 +4,6 @@ import * as db from './db.js';
 import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, hashParams, plural, norm } from './ui.js';
 import { getParams } from './params.js';
 import { dailyGoals, isoAddDays } from './goals.js';
-import { BASE_FOODS } from './basefoods.js';
 import { inspectNdFile, saveNdFoods } from './ndimport.js';
 
 let progressRow = () => null;
@@ -51,16 +50,10 @@ export function sumEntries(rows) {
   return out;
 }
 
-// Vstavané potraviny (USDA) + vlastné z IndexedDB.
-const BASE = BASE_FOODS.map((b) => ({ ...b, basis: 'g', portions: [], builtin: true }));
-const BASE_BY_ID = Object.fromEntries(BASE.map((b) => [b.id, b]));
 async function getFood(id) {
-  return BASE_BY_ID[id] || (await db.get('foods', id)) || null;
+  return (await db.get('foods', id)) || null;
 }
-async function allFoodsRaw() {
-  return [...BASE, ...(await db.getAll('foods'))];
-}
-export const usdaUrl = (f) => `https://fdc.nal.usda.gov/food-details/${f.fdcId}/nutrients`;
+const allFoodsRaw = () => db.getAll('foods');
 
 const unitOf = (f) => (f?.basis === 'ml' ? 'ml' : 'g');
 const r0 = (v) => fmtNum(v, 0);
@@ -68,10 +61,10 @@ const r1 = (v) => fmtNum(v, 1);
 
 async function foods() {
   const own = (await db.getAll('foods')).filter((f) => !f.deleted && !(f.recipe && !(f.recipe.items || []).length));
-  return [...own, ...BASE];
+  return own;
 }
 
-const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.builtin ? h('span', { class: 'rtag usda' }, 'tabuľka') : f.ext === 'nd' ? h('span', { class: 'rtag nd' }, 'NutriDatabáze') : null);
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.ext === 'nd' ? h('span', { class: 'rtag nd' }, 'NutriDatabáze') : null);
 
 // ---------- Recepty (uvarené jedlá) ----------
 // Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
@@ -437,7 +430,7 @@ export async function renderEntry() {
         await db.del('foodLog', e.id); toast('Zmazané.'); location.hash = 'vyziva?date=' + e.date;
       } }, 'Zmazať'),
     ),
-    f && !f.deleted ? h('a', { class: 'small', href: '#potravina?id=' + encodeURIComponent(f.id) }, f.builtin ? 'Zobraziť potravinu' : 'Upraviť potravinu') : null,
+    f && !f.deleted ? h('a', { class: 'small', href: '#potravina?id=' + encodeURIComponent(f.id) }, 'Upraviť potravinu') : null,
   );
   return form;
 }
@@ -455,9 +448,9 @@ export async function renderFoods() {
   const nd = dbFoods.filter((f) => f.ext === 'nd');
   const list = h('div', {});
   const search = h('input', { type: 'search', placeholder: 'Hľadať…', 'aria-label': 'Hľadať potravinu' });
-  let tab = hashParams().get('tab') || (own.length ? 'moje' : nd.length ? 'nd' : 'tabulka');
+  let tab = hashParams().get('tab') || (own.length && !nd.length ? 'moje' : 'nd');
   const tabs = h('div', { class: 'seg' });
-  const TABS = [['moje', `Moje (${own.length})`], ['tabulka', `USDA (${BASE.length})`], ['nd', `NutriDatabáze (${nd.length})`]];
+  const TABS = [['moje', `Moje (${own.length})`], ['nd', `NutriDatabáze (${nd.length})`]];
   const drawTabs = () => tabs.replaceChildren(...TABS.map(([k, l]) =>
     h('button', { type: 'button', class: 'seg-btn' + (tab === k ? ' on' : ''), 'aria-pressed': tab === k ? 'true' : 'false', onclick: () => { tab = k; drawTabs(); draw(); } }, l)));
   const row = (f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
@@ -466,24 +459,20 @@ export async function renderFoods() {
     h('span', { class: 'edit-btn' }, '›'));
   const draw = () => {
     const s = norm(search.value.trim());
-    const src = tab === 'moje' ? own : tab === 'nd' ? nd : BASE;
+    const src = tab === 'moje' ? own : nd;
     if (tab === 'nd' && !nd.length) { list.replaceChildren(ndImportCard()); return; }
     let items = src.filter((f) => !s || norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s));
     if (!items.length) { list.replaceChildren(h('p', { class: 'muted' }, tab === 'moje' && !own.length ? 'Zatiaľ žiadne vlastné potraviny.' : 'Nič sa nenašlo.')); return; }
     const total = items.length;
     if (tab === 'nd' && !s) items = items.slice(0, 50);
     if (tab === 'nd') { list.replaceChildren(...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null, ndImportCard(nd)); return; }
-    if (tab === 'tabulka') {
-      const groups = {};
-      for (const f of items) (groups[f.cat] ||= []).push(f);
-      list.replaceChildren(...Object.entries(groups).flatMap(([c, fs]) => [h('h3', { class: 'cat-h' }, c), ...fs.map(row)]));
-    } else list.replaceChildren(...items.map(row));
+    list.replaceChildren(...items.map(row));
   };
   search.addEventListener('input', draw);
   drawTabs(); draw();
   return h('div', {},
     h('section', { class: 'card' },
-      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu máš tabuľku 100 základných potravín z USDA a môžeš si načítať aj českú NutriDatabázi.'),
+      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu (zelenina, ovocie, mäso, prílohy) si načítaj českú NutriDatabázi.'),
       h('div', { class: 'row' },
         h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
         h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)')),
@@ -525,33 +514,10 @@ function ndImportCard(nd = []) {
   );
 }
 
-function renderBaseFood(f) {
-  return h('div', {},
-    h('section', { class: 'card' },
-      h('h2', {}, f.name), h('span', { class: 'rtag usda' }, 'tabuľka'), ' ', h('span', { class: 'small muted' }, f.cat),
-      h('h3', {}, 'Na 100 g'),
-      h('div', { class: 'nut-grid' }, NUTRIENTS.filter((n) => f.per100[n.key] != null).map((n) =>
-        h('div', {}, h('span', { class: 'small muted' }, n.label.replace('– z toho ', '')), h('strong', {}, `${fmtNum(f.per100[n.key], n.digits)} ${n.unit}`)))),
-      h('p', { class: 'small' }, 'Zdroj: USDA FoodData Central, SR Legacy – „', f.usda, '“ (FDC ID ', h('a', { href: usdaUrl(f), target: '_blank', rel: 'noopener' }, String(f.fdcId)), ').'),
-      h('p', { class: 'small muted' }, 'Sacharidy sú prepočítané na EÚ spôsob (bez vlákniny), soľ zo sodíka × 2,5. Hodnoty sú priemerné, konkrétna potravina sa môže líšiť.'),
-    ),
-    h('section', { class: 'card' }, h('div', { class: 'row' },
-      h('a', { class: 'btn', href: '#jedlo?food=' + encodeURIComponent(f.id) + '&date=' + todayISO() }, 'Zapísať, že som jedla'),
-      h('button', { class: 'btn secondary', onclick: async () => {
-        const copy = { id: db.newId(), name: f.name, brand: '', basis: 'g', per100: { ...f.per100 }, portions: [],
-          source: `USDA FoodData Central, FDC ID ${f.fdcId}`, createdAt: new Date().toISOString() };
-        await db.put('foods', copy); toast('Skopírované do Mojich potravín – môžeš pridať porcie alebo upraviť hodnoty.');
-        location.hash = 'potravina?id=' + encodeURIComponent(copy.id);
-      } }, 'Kopírovať do mojich (napr. pridať porcie)'),
-    )),
-  );
-}
-
 export async function renderFoodForm() {
   const q = hashParams();
   const id = q.get('id');
   const back = q.get('back');
-  if (id && BASE_BY_ID[id]) return renderBaseFood(BASE_BY_ID[id]);
   const f = (id && (await db.get('foods', id))) || { id: db.newId(), per100: {}, basis: 'g', portions: [] };
   if (f.recipe) { location.replace('#recept?id=' + encodeURIComponent(f.id)); return h('div'); }
   const isNew = !id;
