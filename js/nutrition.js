@@ -5,6 +5,7 @@ import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, has
 import { getParams } from './params.js';
 import { dailyGoals, isoAddDays } from './goals.js';
 import { BASE_FOODS } from './basefoods.js';
+import { inspectNdFile, saveNdFoods } from './ndimport.js';
 
 let progressRow = () => null;
 export function setNutritionProgressRow(fn) { progressRow = fn; }
@@ -70,7 +71,7 @@ async function foods() {
   return [...own, ...BASE];
 }
 
-const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.builtin ? h('span', { class: 'rtag usda' }, 'tabuľka') : null);
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.builtin ? h('span', { class: 'rtag usda' }, 'tabuľka') : f.ext === 'nd' ? h('span', { class: 'rtag nd' }, 'NutriDatabáze') : null);
 
 // ---------- Recepty (uvarené jedlá) ----------
 // Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
@@ -449,12 +450,15 @@ export async function newRecipe() {
 }
 
 export async function renderFoods() {
-  const own = (await db.getAll('foods')).filter((f) => !f.deleted).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
+  const dbFoods = (await db.getAll('foods')).filter((f) => !f.deleted).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
+  const own = dbFoods.filter((f) => f.ext !== 'nd');
+  const nd = dbFoods.filter((f) => f.ext === 'nd');
   const list = h('div', {});
   const search = h('input', { type: 'search', placeholder: 'Hľadať…', 'aria-label': 'Hľadať potravinu' });
-  let tab = own.length ? 'moje' : 'tabulka';
+  let tab = hashParams().get('tab') || (own.length ? 'moje' : nd.length ? 'nd' : 'tabulka');
   const tabs = h('div', { class: 'seg' });
-  const drawTabs = () => tabs.replaceChildren(...[['moje', `Moje (${own.length})`], ['tabulka', `Tabuľka (${BASE.length})`]].map(([k, l]) =>
+  const TABS = [['moje', `Moje (${own.length})`], ['tabulka', `USDA (${BASE.length})`], ['nd', `NutriDatabáze (${nd.length})`]];
+  const drawTabs = () => tabs.replaceChildren(...TABS.map(([k, l]) =>
     h('button', { type: 'button', class: 'seg-btn' + (tab === k ? ' on' : ''), 'aria-pressed': tab === k ? 'true' : 'false', onclick: () => { tab = k; drawTabs(); draw(); } }, l)));
   const row = (f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
     h('div', { class: 'edit-row-text' }, h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
@@ -462,9 +466,13 @@ export async function renderFoods() {
     h('span', { class: 'edit-btn' }, '›'));
   const draw = () => {
     const s = norm(search.value.trim());
-    const src = tab === 'moje' ? own : BASE;
-    const items = src.filter((f) => !s || norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s));
+    const src = tab === 'moje' ? own : tab === 'nd' ? nd : BASE;
+    if (tab === 'nd' && !nd.length) { list.replaceChildren(ndImportCard()); return; }
+    let items = src.filter((f) => !s || norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s));
     if (!items.length) { list.replaceChildren(h('p', { class: 'muted' }, tab === 'moje' && !own.length ? 'Zatiaľ žiadne vlastné potraviny.' : 'Nič sa nenašlo.')); return; }
+    const total = items.length;
+    if (tab === 'nd' && !s) items = items.slice(0, 50);
+    if (tab === 'nd') { list.replaceChildren(...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null, ndImportCard(nd)); return; }
     if (tab === 'tabulka') {
       const groups = {};
       for (const f of items) (groups[f.cat] ||= []).push(f);
@@ -475,12 +483,45 @@ export async function renderFoods() {
   drawTabs(); draw();
   return h('div', {},
     h('section', { class: 'card' },
-      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu (zelenina, ovocie, mäso, prílohy) je tu tabuľka 100 základných potravín z databázy USDA.'),
+      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu máš tabuľku 100 základných potravín z USDA a môžeš si načítať aj českú NutriDatabázi.'),
       h('div', { class: 'row' },
         h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
         h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)')),
     ),
     h('section', { class: 'card form' }, tabs, search, list),
+  );
+}
+
+function ndImportCard(nd = []) {
+  const input = h('input', { type: 'file', accept: '.xlsx,.csv,.txt', hidden: true, onchange: async (ev) => {
+    const file = ev.target.files[0]; ev.target.value = '';
+    if (!file) return;
+    try {
+      toast('Načítavam…');
+      const { foods } = await inspectNdFile(file);
+      const sample = foods.slice(0, 3).map((f) => `• ${f.name}: ${f.per100.kcal} kcal, B ${fmtNum(f.per100.protein, 1)} g, S ${fmtNum(f.per100.carbs, 1)} g, T ${fmtNum(f.per100.fat, 1)} g`).join('\n');
+      if (!confirm(`Nájdených ${foods.length} potravín. Ukážka (skontroluj oproti webu NutriDatabáze):\n\n${sample}\n\nUložiť do tohto zariadenia?`)) return;
+      await saveNdFoods(foods, file.name);
+      toast(`Načítaných ${foods.length} potravín.`);
+      location.hash = 'potraviny?tab=nd';
+      rerender();
+    } catch (e) {
+      console.error(e);
+      toast(e.message);
+    }
+  } });
+  return h('div', { class: 'nd-card' },
+    h('h3', {}, nd.length ? 'Aktualizovať NutriDatabázi' : 'Česká NutriDatabáze'),
+    nd.length ? h('p', { class: 'small muted' }, `Načítané zo súboru ${nd[0].ndVersion || ''} (${new Date(nd[0].importedAt).toLocaleDateString('sk-SK')}).`) : [
+      h('p', { class: 'small' }, 'Databázu nemôže appka obsahovať priamo – licencia NutriDatabaze.cz zakazuje dáta ďalej šíriť. Môžeš si ich však načítať sama, uložia sa len do tohto zariadenia:'),
+      h('ol', { class: 'small' },
+        h('li', {}, 'Zaregistruj sa zadarmo na nutridatabaze.cz.'),
+        h('li', {}, 'V časti „Data ke stažení“ stiahni exportný súbor.'),
+        h('li', {}, 'Tu ťukni „Načítať súbor“ a vyber ho (v iPhone zo Súborov).')),
+    ],
+    h('button', { class: 'btn secondary', onclick: () => input.click() }, 'Načítať súbor z NutriDatabáze'),
+    input,
+    h('p', { class: 'small muted' }, 'Zdroj: ©NutriDatabaze.cz, Ústav zemědělské ekonomiky a informací. Dáta sa nezdieľajú – ale sú v tvojej zálohe, tú preto nikomu neposielaj.'),
   );
 }
 
