@@ -218,3 +218,6 @@ nav a.active { color: var(--accent); }
 .list-item:first-of-type { border-top: 0; }
 .list-item span { display: block; }
 .block { display: block; margin-top: 4px; font-weight: 400; }
+.edit-row { display: flex; align-items: center; gap: 10px; }
+.edit-row-text { flex: 1; min-width: 0; }
+.edit-btn { flex: none; color: var(--accent); font-weight: 600; font-size: 15px; }

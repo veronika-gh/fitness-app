@@ -38,10 +38,12 @@ export async function renderProfile() {
       ? h('section', { class: 'card warn' },
           h('p', {}, since === null ? 'Zatiaľ nemáš žiadne meranie.' : `Posledné meranie pred ${since} dňami – čas na nové.`),
           h('a', { class: 'btn', href: '#meranie' }, '+ Nové meranie'))
-      : h('section', { class: 'card' }, h('a', { class: 'btn', href: '#meranie' }, '+ Nové meranie')),
+      : h('section', { class: 'card' }, h('div', { class: 'row' },
+          h('a', { class: 'btn', href: '#meranie' }, '+ Nové meranie'),
+          h('a', { class: 'btn secondary', href: '#meranie?' + encodeURIComponent(rows[rows.length - 1].id) }, 'Upraviť posledné'))),
     renderLatest(rows),
-    METRICS.map((m) => metricChart(m, rows)).filter(Boolean),
     renderHistory(rows),
+    METRICS.map((m) => metricChart(m, rows)).filter(Boolean),
     profileForm(profile, rows),
   );
 }
@@ -114,10 +116,14 @@ function renderHistory(rows) {
   if (!rows.length) return null;
   return h('section', { class: 'card' },
     h('h2', {}, 'História meraní'),
-    [...rows].reverse().map((r) => h('a', { class: 'list-item', href: '#meranie?' + encodeURIComponent(r.id) },
-      h('strong', {}, fmtDate(r.date)),
-      h('span', { class: 'small muted' },
-        METRICS.filter((m) => r[m.key] != null).map((m) => `${m.label} ${fmtNum(r[m.key], m.digits)} ${m.unit}`).join(' · ') || '—'),
+    h('p', { class: 'small muted' }, 'Ťukni na meranie a môžeš ho upraviť alebo zmazať.'),
+    [...rows].reverse().map((r) => h('a', { class: 'list-item edit-row', href: '#meranie?' + encodeURIComponent(r.id), 'aria-label': 'Upraviť meranie ' + fmtDate(r.date) },
+      h('div', { class: 'edit-row-text' },
+        h('strong', {}, fmtDate(r.date)),
+        h('span', { class: 'small muted' },
+          METRICS.filter((m) => r[m.key] != null).map((m) => `${m.label} ${fmtNum(r[m.key], m.digits)} ${m.unit}`).join(' · ') || '—'),
+        r.note ? h('span', { class: 'small muted' }, r.note) : null),
+      h('span', { class: 'edit-btn' }, 'Upraviť ›'),
     )),
   );
 }
@@ -178,16 +184,18 @@ export async function renderMeasureForm() {
     }
     if (!any) return toast('Vyplň aspoň jednu hodnotu.');
     await db.put('bodyWeight', out);
-    toast('Meranie uložené.');
+    toast(isNew ? 'Meranie uložené.' : 'Zmeny uložené.');
     location.hash = 'profil';
   } },
-    h('p', { class: 'small muted' }, 'Vyplň len to, čo máš – ostatné nechaj prázdne.'),
+    h('h2', {}, isNew ? 'Nové meranie' : 'Upraviť meranie'),
+    h('p', { class: 'small muted' }, isNew ? 'Vyplň len to, čo máš – ostatné nechaj prázdne.' : 'Zmeň hodnoty a ulož. Vymazaním políčka hodnotu odstrániš.'),
     h('label', {}, 'Dátum', h('input', { name: 'date', type: 'date', required: true, max: todayISO(), value: r.date })),
     METRICS.map((m) => h('label', {}, `${m.label} (${m.unit})`,
       h('input', { name: m.key, type: 'text', inputmode: 'decimal', autocomplete: 'off', value: r[m.key] != null ? String(r[m.key]).replace('.', ',') : '' }))),
     h('label', {}, 'Poznámka (napr. prístroj, ráno nalačno)', h('input', { name: 'note', value: r.note || '' })),
     h('div', { class: 'row' },
-      h('button', { class: 'btn', type: 'submit' }, 'Uložiť'),
+      h('button', { class: 'btn', type: 'submit' }, isNew ? 'Uložiť' : 'Uložiť zmeny'),
+      h('a', { class: 'btn secondary', href: '#profil' }, 'Zrušiť'),
       !isNew ? h('button', { class: 'btn danger', type: 'button', onclick: async () => {
         if (!confirm('Zmazať toto meranie?')) return;
         await db.del('bodyWeight', r.id); toast('Meranie zmazané.'); location.hash = 'profil';
