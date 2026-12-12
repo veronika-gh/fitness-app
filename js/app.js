@@ -319,9 +319,47 @@ async function renderMore() {
       h('p', { class: 'muted' }, 'Všetky pravidlá, ktoré appka používa, s citáciou a stavom overenia.'),
       h('a', { class: 'btn secondary', href: '#zdroje' }, 'Zobraziť zdroje'),
     ),
+    resetCard(),
     h('section', { class: 'card' },
       h('p', { class: 'muted small' }, 'Appka neposkytuje lekársku radu. Pri zdravotných otázkach sa obráť na lekára.'),
     ),
+  );
+}
+
+// ---------- Vymazanie údajov (napr. testovacích) ----------
+const RESET_GROUPS = [
+  { key: 'workouts', label: 'Tréningy', on: true, stores: ['workouts'] },
+  { key: 'foodLog', label: 'Zapísané jedlá', on: true, stores: ['foodLog'] },
+  { key: 'journal', label: 'Denník (spánok, energia, voda, odškrtnuté vitamíny)', on: true, stores: ['journal'] },
+  { key: 'body', label: 'Merania tela a váha', on: true, stores: ['bodyWeight', 'health'] },
+  { key: 'plans', label: 'Jedálničky a šablóny tréningov', on: true, stores: ['mealPlan', 'templates'] },
+  { key: 'exercises', label: 'Vlastné cviky', on: true, stores: ['exercises'] },
+  { key: 'ownFoods', label: 'Moje potraviny a uvarené jedlá', on: true, foods: (f) => !f.ext },
+  { key: 'profile', label: 'Profil (výška, dátum narodenia, aktivita)', on: true, settings: ['profile', 'lastBackup'] },
+  { key: 'rohlik', label: 'Potraviny z Rohlíka', on: false, foods: (f) => f.ext === 'rohlik' },
+  { key: 'nd', label: 'NutriDatabáze', on: false, foods: (f) => f.ext === 'nd' },
+  { key: 'tips', label: 'Moje tipy', on: false, stores: ['tips'] },
+  { key: 'supps', label: 'Zoznam vitamínov', on: false, settings: ['supplements'] },
+  { key: 'med', label: 'Zdravotný súhrn', on: false, settings: ['medSummary'] },
+];
+
+function resetCard() {
+  const boxes = RESET_GROUPS.map((g) => ({ g, el: h('input', { type: 'checkbox', checked: g.on }) }));
+  return h('section', { class: 'card' },
+    h('h2', {}, 'Vymazať údaje'),
+    h('p', { class: 'muted' }, 'Napríklad testovacie údaje pred začiatkom. Predvolene sa vymaže všetko, čo si zapisovala, a ostanú importy (Rohlík, NutriDatabáze, tipy, vitamíny, súhrn). Najprv si urob zálohu.'),
+    boxes.map(({ g, el }) => h('label', { class: 'check-row' }, el, h('span', {}, g.label))),
+    h('button', { class: 'btn danger', onclick: async () => {
+      const chosen = boxes.filter((b) => b.el.checked).map((b) => b.g);
+      if (!chosen.length) return toast('Nič nie je vybraté.');
+      if (!confirm('Natrvalo vymazať z tohto zariadenia:\n\n' + chosen.map((g) => '• ' + g.label).join('\n') + '\n\nToto sa nedá vrátiť (iba zo zálohy). Pokračovať?')) return;
+      for (const g of chosen) {
+        for (const st of g.stores || []) for (const r of await db.getAll(st)) await db.del(st, r.id);
+        for (const id of g.settings || []) await db.del('settings', id);
+        if (g.foods) for (const f of (await db.getAll('foods')).filter(g.foods)) await db.del('foods', f.id);
+      }
+      toast('Vymazané.'); route();
+    } }, 'Vymazať vybrané'),
   );
 }
 
