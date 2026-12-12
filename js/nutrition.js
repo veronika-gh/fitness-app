@@ -1,7 +1,7 @@
 // Výživa: potraviny z obalu, zápis jedla, jedálničky, denný prehľad.
 // Appka NEOBSAHUJE žiadnu databázu potravín – všetky hodnoty zadávaš sama z obalu.
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, hashParams, plural } from './ui.js';
+import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, hashParams, plural, norm } from './ui.js';
 import { getParams } from './params.js';
 import { dailyGoals, isoAddDays } from './goals.js';
 
@@ -54,7 +54,141 @@ const r0 = (v) => fmtNum(v, 0);
 const r1 = (v) => fmtNum(v, 1);
 
 async function foods() {
-  return (await db.getAll('foods')).filter((f) => !f.deleted);
+  return (await db.getAll('foods')).filter((f) => !f.deleted && !(f.recipe && !(f.recipe.items || []).length));
+}
+
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : null);
+
+// ---------- Recepty (uvarené jedlá) ----------
+// Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
+// Predpoklad: varením sa mení hmotnosť (voda), nie energia ani makroživiny – je to odhad.
+export function computeRecipe(recipe, foodsById) {
+  const items = (recipe.items || []).map((it) => ({ it, f: foodsById[it.foodId] })).filter((x) => x.f && !x.f.deleted && x.it.grams > 0);
+  const rawWeight = items.reduce((a, x) => a + x.it.grams, 0);
+  const total = {};
+  for (const k of NKEYS) {
+    const vals = items.map((x) => x.f.per100[k]).filter((v) => v != null);
+    total[k] = vals.length ? items.reduce((a, x) => a + ((x.f.per100[k] || 0) * x.it.grams) / 100, 0) : null;
+  }
+  const weight = recipe.cookedWeight > 0 ? recipe.cookedWeight : rawWeight;
+  const per100 = {};
+  for (const k of NKEYS) per100[k] = total[k] == null || !weight ? null : (total[k] * 100) / weight;
+  const portion = recipe.servings > 0 && weight ? weight / recipe.servings : null;
+  return { items, rawWeight, weight, total, per100, portion };
+}
+
+async function saveRecipe(f) {
+  const byId = Object.fromEntries((await db.getAll('foods')).map((x) => [x.id, x]));
+  const c = computeRecipe(f.recipe, byId);
+  f.per100 = c.per100;
+  f.basis = 'g';
+  f.portions = c.portion ? [{ name: '1 porcia', grams: Math.round(c.portion) }] : [];
+  f.updatedAt = new Date().toISOString();
+  await db.put('foods', f);
+  return c;
+}
+
+// Po zmene potraviny prepočítaj recepty, ktoré ju obsahujú.
+async function recomputeRecipesUsing(foodId) {
+  for (const r of (await db.getAll('foods')).filter((x) => x.recipe && !x.deleted && x.recipe.items.some((it) => it.foodId === foodId))) {
+    await saveRecipe(r);
+  }
+}
+
+export async function renderRecipe() {
+  const q = hashParams();
+  const f = await db.get('foods', q.get('id'));
+  if (!f || !f.recipe) return h('section', { class: 'card' }, h('p', {}, 'Recept sa nenašiel.'));
+  // Návrat z vytvárania novej potraviny → pridať ju ako surovinu.
+  if (q.get('food') && !f.recipe.items.some((it) => it.foodId === q.get('food') && it.grams == null)) {
+    f.recipe.items.push({ foodId: q.get('food'), grams: null });
+    await saveRecipe(f);
+    history.replaceState(null, '', '#recept?id=' + encodeURIComponent(f.id));
+  }
+  const all = (await db.getAll('foods')).filter((x) => !x.deleted && x.id !== f.id && !x.recipe);
+  const byId = Object.fromEntries((await db.getAll('foods')).map((x) => [x.id, x]));
+  const c = computeRecipe(f.recipe, byId);
+  const save = async (re = true) => { await saveRecipe(f); if (re) rerender(); };
+
+  const numIn = (val, label, onv, max = 20000) => h('input', { class: 'num', type: 'text', inputmode: 'decimal', 'aria-label': label,
+    value: val != null ? String(val).replace('.', ',') : '',
+    onchange: async (ev) => {
+      const v = parseNum(ev.target.value);
+      if (Number.isNaN(v) || (v !== null && (v <= 0 || v > max))) { ev.target.value = val ?? ''; return toast('Skontroluj hodnotu.'); }
+      await onv(v);
+    } });
+
+  // výber suroviny
+  const search = h('input', { type: 'search', placeholder: 'Pridať surovinu – hľadať…', 'aria-label': 'Hľadať surovinu' });
+  const list = h('div', { class: 'pick-list', hidden: true });
+  const draw = () => {
+    const s = norm(search.value.trim());
+    list.hidden = !s;
+    const items = all.filter((x) => norm(x.name + ' ' + (x.brand || '')).includes(s)).slice(0, 30);
+    list.replaceChildren(...(items.length ? items.map((x) => h('button', { type: 'button', class: 'pick-item', onclick: async () => {
+      f.recipe.items.push({ foodId: x.id, grams: null }); await save();
+    } }, h('span', {}, x.name, x.brand ? h('span', { class: 'muted' }, ` · ${x.brand}`) : null)))
+      : [h('p', { class: 'muted pad' }, 'Nič sa nenašlo.')]));
+  };
+  search.addEventListener('input', draw);
+
+  const missingGrams = f.recipe.items.some((it) => !(it.grams > 0));
+
+  return h('div', {},
+    h('section', { class: 'card form' },
+      h('label', {}, 'Názov jedla', h('input', { value: f.name || '', placeholder: 'napr. Kuracie rizoto', onchange: async (ev) => { f.name = ev.target.value.trim() || 'Uvarené jedlo'; await save(false); } })),
+    ),
+    h('section', { class: 'card form' },
+      h('h2', {}, 'Suroviny'),
+      f.recipe.items.length ? f.recipe.items.map((it, i) => {
+        const food = byId[it.foodId];
+        return h('div', { class: 'portion-row' },
+          h('span', { class: 'grow' }, food && !food.deleted ? food.name : '(zmazaná potravina)',
+            it.grams > 0 && food ? h('span', { class: 'small muted block' }, `${r0(((food.per100.kcal || 0) * it.grams) / 100)} kcal`) : h('span', { class: 'small warn-text block' }, 'zadaj gramy')),
+          numIn(it.grams, 'Gramy suroviny', async (v) => { it.grams = v; await save(); }, 10000),
+          h('span', { class: 'small' }, food?.basis === 'ml' ? 'ml' : 'g'),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Odstrániť surovinu', onclick: async () => { f.recipe.items.splice(i, 1); await save(); } }, '×'));
+      }) : h('p', { class: 'muted' }, 'Pridaj suroviny, z ktorých si varila.'),
+      search, list,
+      h('a', { class: 'btn secondary small-btn', href: '#potravina?back=' + encodeURIComponent('recept?id=' + f.id) }, '+ Nová surovina z obalu'),
+      h('p', { class: 'small muted' }, 'Suroviny zadávaj v surovom stave (tak, ako sú na obale). Nezabudni na olej či maslo. Tekutiny v ml sa počítajú ako g.'),
+    ),
+    h('section', { class: 'card form' },
+      h('h2', {}, 'Hotové jedlo'),
+      h('label', {}, 'Hmotnosť hotového jedla (g)',
+        numIn(f.recipe.cookedWeight, 'Hmotnosť hotového jedla', async (v) => { f.recipe.cookedWeight = v; await save(); }, 50000),
+        h('span', { class: 'small muted block' }, `Odváž hrniec s jedlom a odčítaj prázdny hrniec. Ak nevyplníš, použije sa súčet surovín (${r0(c.rawWeight)} g).`)),
+      h('label', {}, 'Počet porcií (nepovinné)',
+        numIn(f.recipe.servings, 'Počet porcií', async (v) => { f.recipe.servings = v; await save(); }, 100)),
+    ),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Výsledok'),
+      missingGrams ? h('p', { class: 'warn-text small' }, 'Niektorým surovinám chýbajú gramy – nezapočítajú sa.') : null,
+      c.weight ? [
+        h('p', { class: 'small muted' }, `Celé jedlo: ${r0(c.weight)} g · ${r0(c.total.kcal || 0)} kcal · B ${r1(c.total.protein || 0)} g`),
+        h('h3', {}, 'Na 100 g'),
+        h('div', { class: 'nut-grid' }, NUTRIENTS.filter((n) => c.per100[n.key] != null).map((n) =>
+          h('div', {}, h('span', { class: 'small muted' }, n.label.replace('– z toho ', '')), h('strong', {}, `${fmtNum(c.per100[n.key], n.digits)} ${n.unit}`)))),
+        c.portion ? [h('h3', {}, `1 porcia (${r0(c.portion)} g)`),
+          h('p', {}, `${r0((c.per100.kcal * c.portion) / 100)} kcal · B ${r1((c.per100.protein * c.portion) / 100)} g · S ${r1((c.per100.carbs * c.portion) / 100)} g · T ${r1((c.per100.fat * c.portion) / 100)} g`)] : null,
+      ] : h('p', { class: 'muted' }, 'Pridaj suroviny s gramami.'),
+      h('span', { class: 'src unverified' }, 'Odhad: počíta sa so zmenou hmotnosti varením (voda), nie s úbytkom živín.'),
+    ),
+    h('section', { class: 'card' }, h('div', { class: 'row' },
+      h('a', { class: 'btn', href: '#potraviny' }, 'Hotovo'),
+      h('a', { class: 'btn secondary', href: '#jedlo?food=' + encodeURIComponent(f.id) + '&date=' + todayISO() }, 'Zapísať, že som jedla'),
+      h('button', { class: 'btn secondary', onclick: async () => {
+        const copy = structuredClone(f);
+        Object.assign(copy, { id: db.newId(), name: f.name + ' (kópia)', createdAt: new Date().toISOString() });
+        copy.recipe.cookedWeight = null;
+        await saveRecipe(copy); toast('Skopírované – uprav suroviny a hmotnosť.'); location.hash = 'recept?id=' + encodeURIComponent(copy.id);
+      } }, 'Varím znova (kópia)'),
+      h('button', { class: 'btn danger', onclick: async () => {
+        if (!confirm(`Zmazať „${f.name}“? Už zapísané jedlá ostanú.`)) return;
+        f.deleted = true; await db.put('foods', f); location.hash = 'potraviny';
+      } }, 'Zmazať'),
+    )),
+  );
 }
 
 async function recentFoodIds(limit = 15) {
@@ -179,7 +313,6 @@ export async function renderAddFood() {
   let chosen = q.get('food') ? byId[q.get('food')] : null;
 
   const wrap = h('div', {});
-  const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
   const drawPick = () => {
     const search = h('input', { type: 'search', placeholder: 'Hľadať potravinu…', 'aria-label': 'Hľadať potravinu' });
@@ -189,7 +322,7 @@ export async function renderAddFood() {
       let items = s ? all.filter((f) => norm(f.name + ' ' + (f.brand || '')).includes(s))
         : [...recent.map((id) => byId[id]).filter(Boolean), ...all.filter((f) => !recent.includes(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'sk'))];
       list.replaceChildren(...(items.length ? items.map((f) => h('button', { type: 'button', class: 'pick-item', onclick: () => { chosen = f; drawAmount(); } },
-        h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null),
+        h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
         h('span', { class: 'small muted' }, `${r0(f.per100.kcal)} kcal / 100 ${unitOf(f)}`))) : [h('p', { class: 'muted pad' }, all.length ? 'Nič sa nenašlo.' : 'Zatiaľ nemáš žiadne potraviny.')]));
     };
     search.addEventListener('input', draw);
@@ -200,7 +333,9 @@ export async function renderAddFood() {
       search,
       h('p', { class: 'small muted' }, recent.length && !search.value ? 'Naposledy použité hore.' : ''),
       list,
-      h('a', { class: 'btn secondary', href: '#potravina?back=' + back }, '+ Nová potravina z obalu'),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn secondary', href: '#potravina?back=' + back }, '+ Nová potravina z obalu'),
+        h('button', { class: 'btn secondary', onclick: newRecipe }, '+ Uvarené jedlo')),
     ));
     setTimeout(() => search.focus(), 50);
   };
@@ -294,16 +429,21 @@ export async function renderEntry() {
 }
 
 // ---------- Potraviny ----------
+export async function newRecipe() {
+  const f = { id: db.newId(), name: 'Uvarené jedlo', recipe: { items: [], cookedWeight: null, servings: null }, per100: {}, basis: 'g', portions: [], createdAt: new Date().toISOString() };
+  await db.put('foods', f);
+  location.hash = 'recept?id=' + encodeURIComponent(f.id);
+}
+
 export async function renderFoods() {
-  const all = (await foods()).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
+  const all = (await db.getAll('foods')).filter((f) => !f.deleted).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
   const list = h('div', {});
   const search = h('input', { type: 'search', placeholder: 'Hľadať…', 'aria-label': 'Hľadať potravinu' });
-  const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const draw = () => {
     const s = norm(search.value.trim());
     const items = all.filter((f) => !s || norm(f.name + ' ' + (f.brand || '')).includes(s));
-    list.replaceChildren(...(items.length ? items.map((f) => h('a', { class: 'list-item edit-row', href: '#potravina?id=' + encodeURIComponent(f.id) },
-      h('div', { class: 'edit-row-text' }, h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null),
+    list.replaceChildren(...(items.length ? items.map((f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
+      h('div', { class: 'edit-row-text' }, h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
         h('span', { class: 'small muted' }, `na 100 ${unitOf(f)}: ${r0(f.per100.kcal)} kcal · B ${r1(f.per100.protein)} · S ${r1(f.per100.carbs)} · T ${r1(f.per100.fat)}`)),
       h('span', { class: 'edit-btn' }, '›'))) : [h('p', { class: 'muted' }, all.length ? 'Nič sa nenašlo.' : 'Zatiaľ žiadne. Pridaj prvú potravinu z obalu.')]));
   };
@@ -312,7 +452,9 @@ export async function renderFoods() {
   return h('div', {},
     h('section', { class: 'card' },
       h('p', { class: 'small muted' }, 'Appka nemá vlastnú databázu potravín. Hodnoty prepisuješ z obalu (výživové údaje na 100 g alebo 100 ml) a appka si ich pamätá.'),
-      h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
+        h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)')),
     ),
     h('section', { class: 'card form' }, search, list),
   );
@@ -323,6 +465,7 @@ export async function renderFoodForm() {
   const id = q.get('id');
   const back = q.get('back');
   const f = (id && (await db.get('foods', id))) || { id: db.newId(), per100: {}, basis: 'g', portions: [] };
+  if (f.recipe) { location.replace('#recept?id=' + encodeURIComponent(f.id)); return h('div'); }
   const isNew = !id;
   const portions = [...(f.portions || [])];
   const pWrap = h('div', {});
@@ -355,6 +498,7 @@ export async function renderFoodForm() {
     Object.assign(f, { name, brand: String(fd.get('brand')).trim(), basis: fd.get('basis'), per100, portions: cleanPortions,
       updatedAt: new Date().toISOString(), createdAt: f.createdAt || new Date().toISOString() });
     await db.put('foods', f);
+    await recomputeRecipesUsing(f.id);
     toast('Potravina uložená.');
     if (back) {
       const b = new URLSearchParams(back.split('?')[1] || '');

@@ -1,6 +1,6 @@
 // Obrazovky cvičenia: prehľad s kalendárom, deň, tréning, šablóny, cviky.
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, rerender, hashArg } from './ui.js';
+import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, rerender, hashArg, norm } from './ui.js';
 import { getParams } from './params.js';
 import { isoAddDays, weekStart, percent, level } from './goals.js';
 import {
@@ -451,7 +451,6 @@ async function pickerCard(equipment, type, onPick) {
   const search = h('input', { type: 'search', placeholder: 'Hľadať cvik…', 'aria-label': 'Hľadať cvik' });
   const allChk = h('input', { type: 'checkbox' });
   const groups = groupsForType(type);
-  const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const draw = () => {
     const q = norm(search.value.trim());
     const items = all.filter((e) => (showAll || (fitsEquipment(e, equipment) && groups.includes(e.group))) && (!q || norm(e.name).includes(q)));

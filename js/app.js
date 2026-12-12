@@ -6,7 +6,7 @@ import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
 import { TYPES, typeKey } from './training.js';
-import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, setNutritionProgressRow } from './nutrition.js';
+import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, renderRecipe, setNutritionProgressRow } from './nutrition.js';
 import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
@@ -26,6 +26,7 @@ const VIEWS = {
   zaznam: { title: 'Upraviť záznam', render: renderEntry, parent: 'vyziva' },
   potraviny: { title: 'Moje potraviny', render: renderFoods, parent: 'vyziva' },
   potravina: { title: 'Potravina', render: renderFoodForm, parent: 'potraviny' },
+  recept: { title: 'Uvarené jedlo', render: renderRecipe, parent: 'potraviny' },
   jedalnicky: { title: 'Jedálničky', render: renderMealPlans, parent: 'vyziva' },
   jedalnicek: { title: 'Jedálniček', render: renderMealPlan, parent: 'jedalnicky' },
   zdravie: { title: 'Zdravie', render: () => sectionStub('Zdravie', 'Denník energie, spánku a príznakov, import z Apple Zdravia a zdravotný súhrn pribudnú v etape 4.') },

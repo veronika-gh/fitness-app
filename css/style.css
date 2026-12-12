@@ -315,3 +315,4 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .inline-select { flex: 1; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 .pad { padding: 10px; }
 .pick-item .muted { font-weight: 400; }
+.rtag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--mid) 20%, transparent); color: var(--warn); vertical-align: middle; }

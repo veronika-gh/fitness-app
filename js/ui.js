@@ -117,3 +117,8 @@ export function hashParams() {
 export function plural(n, one, few, many) {
   return n === 1 ? one : n >= 2 && n <= 4 ? few : many;
 }
+
+// Vyhľadávanie bez ohľadu na diakritiku a veľkosť písmen.
+export function norm(t) {
+  return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
