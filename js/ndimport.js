@@ -5,7 +5,9 @@
 import * as db from './db.js';
 
 // Kódy zložiek (EuroFIR) v hlavičke exportu → polia appky.
-const CODES = { ENERC: 'energy', FAT: 'fat', FASAT: 'satFat', CHO: 'carbs', FIBT: 'fiber', SUGAR: 'sugars', PROT: 'protein', NACL: 'salt', NA: 'sodium' };
+// Kód je buď na začiatku bunky („ENERC [kcal]“ – skutočný export v11.26), alebo v zátvorkách („Energie [ENERC]“).
+const codeOf = (hd) => { const m = String(hd).trim().match(/^([A-Z]{2,6})(?=\s*(\[|$))/) || String(hd).match(/\[([A-Z]{2,6})\]/); return m ? m[1] : null; };
+const CODES = { ENERC: 'energy', FAT: 'fat', FASAT: 'satFat', CHO: 'carbs', CHOT: 'carbsTotal', FIBT: 'fiber', SUGAR: 'sugars', PROT: 'protein', NACL: 'salt', NA: 'sodium' };
 
 // ---------- čítanie súboru ----------
 async function readTable(file) {
@@ -90,25 +92,26 @@ async function readXlsx(buf) {
 function findColumns(rows) {
   let best = { row: -1, score: 0 };
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const score = rows[i].filter((c) => /\[([A-Z]+)\]/.test(String(c))).length;
+    const score = rows[i].filter((c) => CODES[codeOf(c)]).length;
     if (score > best.score) best = { row: i, score };
   }
-  if (best.row < 0) throw new Error('V súbore sa nenašla hlavička s kódmi zložiek (napr. [ENERC], [PROT]). Je to export z NutriDatabaze.cz?');
+  if (best.row < 0) throw new Error('V súbore sa nenašla hlavička s kódmi zložiek (napr. ENERC, PROT). Je to export z NutriDatabaze.cz?');
   const hdrRows = rows.slice(Math.max(0, best.row - 2), best.row + 1);
   const width = Math.max(...hdrRows.map((r) => r.length));
   const headers = Array.from({ length: width }, (_, j) => hdrRows.map((r) => String(r[j] ?? '')).join(' ').trim());
   const cols = {};
   headers.forEach((hd, j) => {
-    const m = hd.match(/\[([A-Z]+)\]/);
-    if (m && CODES[m[1]]) {
-      const key = CODES[m[1]];
+    const code = codeOf(hd);
+    if (code && CODES[code]) {
+      const key = CODES[code];
       if (key === 'energy') (cols.energy ||= []).push({ j, unit: /kcal/i.test(hd) && !/kJ/i.test(hd) ? 'kcal' : /kJ/i.test(hd) && !/kcal/i.test(hd) ? 'kJ' : '?' });
       else if (cols[key] == null) cols[key] = j;
     }
-    if (cols.name == null && /n[áa]zev/i.test(hd) && /(češ|czech|cz)/i.test(hd)) cols.name = j;
-    if (cols.code == null && /k[óo]d/i.test(hd)) cols.code = j;
+    if (cols.name == null && (/^OrigFdNm$/i.test(hd) || (/n[áa]zev/i.test(hd) && /(češ|czech|cz)/i.test(hd)))) cols.name = j;
+    if (cols.code == null && (/^OrigFdCd$/i.test(hd) || /k[óo]d/i.test(hd))) cols.code = j;
   });
   if (cols.name == null) cols.name = headers.findIndex((hd) => /n[áa]zev/i.test(hd));
+  if (cols.carbs == null && cols.carbsTotal != null) cols.carbs = -2; // len celkové sacharidy
   for (const k of ['name', 'energy', 'fat', 'carbs', 'protein']) {
     if (cols[k] == null || cols[k] === -1) throw new Error(`V súbore chýba stĺpec: ${k}. Pošli mi prosím hlavičku súboru, upravím načítanie.`);
   }
@@ -153,10 +156,17 @@ export async function inspectNdFile(file) {
         kcal = Math.abs(v - macro) <= Math.abs(v / 4.184 - macro) ? v : v / 4.184;
       }
     }
+    // Chýbajú využiteľné sacharidy (CHO) → celkové (CHOT) mínus vláknina, ako pri EÚ označovaní.
+    let carbsDerived = false;
+    if (per100.carbs == null && cols.carbsTotal != null && num(r[cols.carbsTotal]) != null) {
+      per100.carbs = Math.max(0, Math.round((num(r[cols.carbsTotal]) - (per100.fiber || 0)) * 100) / 100);
+      carbsDerived = true;
+    }
     if (kcal == null || per100.protein == null || per100.fat == null || per100.carbs == null) continue;
     per100.kcal = Math.round(kcal);
     const code = cols.code != null ? String(r[cols.code] ?? '').trim() : '';
-    foods.push({ id: 'nd-' + (code || name), ndCode: code, name, ext: 'nd', basis: 'g', per100, portions: [], source: 'NutriDatabaze.cz' });
+    foods.push({ id: 'nd-' + (code || name), ndCode: code, name, ext: 'nd', basis: 'g', per100, portions: [],
+      source: 'NutriDatabaze.cz' + (carbsDerived ? ' (sacharidy = celkové − vláknina, využiteľné neuvedené)' : '') });
   }
   if (!foods.length) throw new Error('Nenašla sa žiadna potravina s úplnými hodnotami.');
   return { foods, cols };
