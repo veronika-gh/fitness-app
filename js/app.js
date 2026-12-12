@@ -9,7 +9,7 @@ import { TYPES, typeKey } from './training.js';
 import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, renderRecipe, setNutritionProgressRow } from './nutrition.js';
 import { renderHealth } from './health.js';
 import { renderSupplements, renderSupplementForm, supplementsCard } from './supplements.js';
-import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
+import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum, plural } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
 // ---------- Obrazovky ----------
@@ -67,7 +67,38 @@ function tipCard(t) {
 }
 
 
+// Súbor s tipmi: { format: 'fitness-app-tips', tips: [...] } – pridá/aktualizuje podľa id, nič nemaže.
+async function importTipsFile(ev) {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data?.format !== 'fitness-app-tips' || !Array.isArray(data.tips)) throw new Error('Toto nie je súbor s tipmi.');
+    const clean = [];
+    for (const x of data.tips) {
+      if (!x || typeof x !== 'object' || !x.id) continue;
+      const p = x.param ? PARAMS[x.param] : null;
+      if (x.param && !p) throw new Error(`Neznáme číslo: ${x.param}`);
+      const v = p ? Number(x.value) : null;
+      if (p && !(v >= p.min && v <= p.max)) throw new Error(`${p.label}: hodnota mimo rozsahu ${p.min}–${p.max}.`);
+      const now = new Date().toISOString();
+      clean.push({ id: 'file-' + String(x.id).slice(0, 60), title: String(x.title || '').slice(0, 120), text: String(x.text || ''),
+        source: String(x.source || ''), url: String(x.url || ''), area: TIP_AREAS.includes(x.area) ? x.area : 'Všeobecné',
+        param: p ? x.param : null, value: v, active: x.active !== false, createdAt: now, updatedAt: now });
+    }
+    if (!clean.length) throw new Error('V súbore nie sú žiadne tipy.');
+    const existing = new Set((await db.getAll('tips')).map((t) => t.id));
+    const upd = clean.filter((t) => existing.has(t.id)).length;
+    if (!confirm(`Pridať ${clean.length - upd} ${plural(clean.length - upd, 'tip', 'tipy', 'tipov')}${upd ? ` a aktualizovať ${upd}` : ''}?\n\n` + clean.map((t) => '• ' + t.title).join('\n'))) return;
+    for (const t of clean) await db.put('tips', t);
+    toast('Tipy načítané.'); route();
+  } catch (e) {
+    toast(e instanceof SyntaxError ? 'Súbor sa nedá prečítať.' : e.message);
+  }
+}
+
 async function renderTips() {
+  const tipFile = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importTipsFile });
   const params = await getParams();
   const tips = (await db.getAll('tips')).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   const byArea = {};
@@ -76,7 +107,10 @@ async function renderTips() {
   return h('div', {},
     h('section', { class: 'card' },
       h('p', {}, 'Tu si môžeš pridať vlastný tip alebo odporúčanie z výskumu. Tip môže zmeniť niektoré číslo, podľa ktorého appka plánuje cvičenie a stravu. Zdroj je nepovinný.'),
-      h('a', { class: 'btn', href: '#tip' }, '+ Pridať tip'),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn', href: '#tip' }, '+ Pridať tip'),
+        h('button', { class: 'btn secondary', onclick: () => tipFile.click() }, 'Načítať tipy zo súboru')),
+      tipFile,
     ),
     h('section', { class: 'card' },
       h('h2', {}, 'Moje tipy'),
