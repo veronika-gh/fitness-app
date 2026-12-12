@@ -341,3 +341,187 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .warn-set { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
 .warn-set legend { font-weight: 600; padding: 0 4px; }
 .rtag.rohlik { width: fit-content; align-self: flex-start; background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); font-weight: 600; }
+
+/* =====================================================================
+   Dizajn v2 – vzhľad natívnej iOS appky (prepisuje pravidlá vyššie)
+   ===================================================================== */
+:root {
+  --bg: #f2f4f3;
+  --card: #ffffff;
+  --text: #121a1a;
+  --muted: #6b7777;
+  --accent: #0d7c72;
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
+  --border: #e4e8e7;
+  --fill: #eef1f0;
+  --radius: 18px;
+  --shadow: 0 1px 2px rgba(16, 24, 24, .04), 0 4px 16px rgba(16, 24, 24, .05);
+  --bar-bg: rgba(242, 244, 243, .82);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0f0f;
+    --card: #161c1c;
+    --text: #eef3f2;
+    --muted: #93a09f;
+    --accent: #3cc4b4;
+    --accent-text: #04201c;
+    --border: #252e2e;
+    --fill: #1f2727;
+    --shadow: none;
+    --bar-bg: rgba(11, 15, 15, .8);
+  }
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+::selection { background: var(--accent-soft); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Hlavička – priesvitná s rozmazaním */
+header {
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid var(--border);
+  padding: calc(12px + env(safe-area-inset-top)) 20px 12px;
+}
+h1 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+h2 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 10px; }
+h3 { font-size: 16px; font-weight: 700; }
+.back { font-size: 34px; margin-left: -6px; }
+
+main { padding: 16px; animation: fade-in .18s ease-out; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { main { animation: none; } * { transition: none !important; } }
+
+/* Karty */
+.card {
+  border: 0;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  margin-bottom: 14px;
+}
+@media (prefers-color-scheme: dark) { .card { border: .5px solid var(--border); } }
+.card.warn { border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
+.small { font-size: 13.5px; }
+.muted { color: var(--muted); }
+
+/* Tlačidlá */
+.btn, button.btn {
+  border-radius: 12px;
+  padding: 12px 18px;
+  font-size: 16px;
+  letter-spacing: -.005em;
+  transition: transform .08s ease, filter .15s ease, background .15s ease;
+  -webkit-tap-highlight-color: transparent;
+  text-align: center;
+}
+.btn:active { transform: scale(.97); filter: brightness(.95); }
+.btn.secondary { background: var(--accent-soft); border: 0; color: var(--accent); }
+.btn.danger { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+.small-btn { padding: 7px 13px; min-height: 34px; font-size: 14.5px; border-radius: 10px; }
+.row { gap: 10px; }
+
+/* Spodné menu – ikony + popis, priesvitné */
+nav {
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: .5px solid var(--border);
+}
+nav a {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 8px 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: .01em;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-ic { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+nav a.active .nav-ic { stroke-width: 2.2; }
+nav a[href="#viac"] .nav-ic { fill: currentColor; stroke: none; }
+
+/* Formuláre – vyplnené polia */
+.form label { font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 14px; }
+.form label.chk, .form .check-row, .form label.sub { color: var(--text); }
+.form input, .form select, .form textarea, input.num, .inline-select, .portion-row input:not(.num) {
+  background: var(--fill);
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  color: var(--text);
+  transition: border-color .15s, background .15s;
+}
+.form input, .form select, .form textarea { padding: 12px 14px; margin-top: 6px; font-size: 17px; }
+.form input:focus, .form select:focus, .form textarea:focus, input.num:focus, .inline-select:focus {
+  outline: none; border-color: var(--accent); background: var(--card);
+}
+.form select { -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
+input[type="search"] { -webkit-appearance: none; appearance: none; }
+fieldset, .warn-set { border: 0; background: var(--fill); border-radius: 14px; padding: 10px 14px; }
+.warn-set legend { float: left; width: 100%; padding: 0 0 4px; color: var(--text); }
+
+/* Prepínač záložiek (iOS segmented control) */
+.seg { background: var(--fill); padding: 3px; border-radius: 11px; gap: 2px; margin-bottom: 12px; }
+.seg-btn { border: 0; background: transparent; border-radius: 9px; min-height: 34px; font-size: 14px; color: var(--text); transition: background .15s; }
+.seg-btn.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04); }
+@media (prefers-color-scheme: dark) { .seg-btn.on { background: #3a4444; } }
+
+/* Hodnotiace stupnice 1–5 */
+.sbtn { border: 0; background: var(--fill); border-radius: 12px; transition: background .15s, transform .08s; }
+.sbtn:active { transform: scale(.95); }
+
+/* Pruhy plnenia */
+.progress { padding: 10px 0; }
+.progress-head { font-size: 15px; margin-bottom: 7px; }
+.bar { height: 8px; background: var(--fill); }
+.progress + .progress { border-top: .5px solid var(--border); }
+
+/* Zoznamy */
+.list-item, .tpl-item, .rule { border-top: .5px solid var(--border); }
+.list-item { padding: 12px 0; -webkit-tap-highlight-color: transparent; transition: opacity .1s; }
+.list-item:active { opacity: .55; }
+.edit-btn { font-size: 20px; color: color-mix(in srgb, var(--muted) 70%, transparent); font-weight: 400; }
+.pick-list { border: 0; background: var(--fill); border-radius: 14px; padding: 2px 0; }
+.pick-item { background: transparent; border-bottom: .5px solid var(--border); padding: 12px 14px; }
+.pick-item:last-child { border-bottom: 0; }
+.pick-item:active { background: var(--accent-soft); }
+.check-row { border-bottom: .5px solid var(--border); }
+.check-row:last-of-type { border-bottom: 0; }
+
+/* Štítky */
+.badge, .tbadge, .rtag { letter-spacing: .01em; }
+.rtag { font-size: 10.5px; padding: 2px 8px; }
+
+/* Štatistiky a grafy */
+.stat-val { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.chart .line { stroke-width: 2.25; }
+
+/* Kalendár */
+.cal-day { background: var(--fill); border-radius: 12px; }
+.cal-day.today { outline: 0; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Toast */
+#toast {
+  background: color-mix(in srgb, var(--text) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-radius: 999px; padding: 11px 20px; font-size: 15px; font-weight: 600;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+}
+
+.info-note { border-left: 0; border-radius: 12px; padding: 10px 12px; }
+.med-text { background: var(--fill); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+.form select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7777' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 14px center; background-size: 12px 8px;
+}
+.seg-btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; font-size: 13.5px; }
+.progress-head > span:last-child { white-space: nowrap; flex: none; }
+.progress-head > span:first-child { min-width: 0; }
