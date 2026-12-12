@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, rerender, hashArg, norm } from './ui.js';
 import { getParams } from './params.js';
-import { isoAddDays, weekStart, percent, level } from './goals.js';
+import { isoAddDays, weekStart, percent, level, sleepFor } from './goals.js';
 import {
   TYPES, SELECTABLE_TYPES, typeKey, EQUIPMENT, GROUPS, VOLUME_GROUPS, LIBRARY, LOAD_MODES,
   allExercises, exerciseById, fitsEquipment, groupsForType, suggestLoad, doneSets,
@@ -275,7 +275,8 @@ async function readinessCard(w, save, P) {
     h('div', { class: 'scale-ends small muted' }, h('span', {}, lowTxt), h('span', {}, highTxt)),
   );
   const journal = await db.get('journal', w.date);
-  if (r.sleepH == null && journal?.sleepH != null) r.sleepH = journal.sleepH;
+  if (r.sleepH == null) { const sl = await sleepFor(w.date); if (sl) r.sleepH = Math.round(sl.h * 10) / 10; }
+  if (r.energy == null && journal?.energy != null) r.energy = journal.energy;
 
   const sug = suggestLoad(r, P.sleepH.value);
   const hasInput = r.energy != null || r.sleepH != null || r.sore != null;

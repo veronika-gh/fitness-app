@@ -57,6 +57,17 @@ async function latestValue(key, upTo) {
 
 const sum = (rows, key) => rows.reduce((a, r) => a + (Number(r[key]) || 0), 0);
 
+// Spánok za noc pred dňom `date`: ručný zápis v denníku má prednosť, inak import z Apple Zdravia.
+export async function sleepFor(date) {
+  const j = await db.get('journal', date);
+  if (j?.sleepH != null) return { h: Number(j.sleepH), from: 'journal' };
+  const hr = await db.get('health', date);
+  if (!hr?.sleep) return null;
+  const pref = (await db.get('settings', 'healthPrefs'))?.value?.sleepSource;
+  const src = pref && hr.sleep[pref] != null ? pref : Object.entries(hr.sleep).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return src ? { h: hr.sleep[src], from: 'health', src } : null;
+}
+
 // Vráti zoznam cieľov: { key, label, unit, value, goal, missing? }
 export async function dailyGoals(date) {
   const P = await getParams();
@@ -64,6 +75,7 @@ export async function dailyGoals(date) {
   const kg = await latestValue('kg', date);
   const food = await db.byDateRange('foodLog', date, date);
   const journal = await db.get('journal', date);
+  const sleep = await sleepFor(date);
 
   // Bazálny metabolizmus: z merania (ak si to zvolila a existuje), inak Mifflin-St Jeor.
   const age = profile?.birthDate ? ageFrom(profile.birthDate) : profile?.age;
@@ -83,7 +95,7 @@ export async function dailyGoals(date) {
       missing: kg ? null : 'Zapíš si váhu v meraniach.', link: '#profil' },
     { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value },
     { key: 'water', label: 'Voda (vypitá)', unit: 'l', digits: 2, value: Number(journal?.waterL) || 0, goal: P.waterL.value },
-    { key: 'sleep', label: 'Spánok', unit: 'h', value: Number(journal?.sleepH) || 0, goal: P.sleepH.value },
+    { key: 'sleep', label: 'Spánok', unit: 'h', value: sleep?.h || 0, goal: P.sleepH.value, link: '#zdravie?date=' + date },
   ];
 }
 

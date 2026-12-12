@@ -465,7 +465,7 @@ export async function renderFoods() {
     if (!items.length) { list.replaceChildren(h('p', { class: 'muted' }, tab === 'moje' && !own.length ? 'Zatiaľ žiadne vlastné potraviny.' : 'Nič sa nenašlo.')); return; }
     const total = items.length;
     if (tab === 'nd' && !s) items = items.slice(0, 50);
-    if (tab === 'nd') { list.replaceChildren(...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null, ndImportCard(nd)); return; }
+    if (tab === 'nd') { list.replaceChildren(...[...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null, ndImportCard(nd)].filter(Boolean)); return; }
     list.replaceChildren(...items.map(row));
   };
   search.addEventListener('input', draw);

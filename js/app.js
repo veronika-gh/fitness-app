@@ -7,6 +7,7 @@ import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REM
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
 import { TYPES, typeKey } from './training.js';
 import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, renderRecipe, setNutritionProgressRow } from './nutrition.js';
+import { renderHealth } from './health.js';
 import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
@@ -29,7 +30,7 @@ const VIEWS = {
   recept: { title: 'Uvarené jedlo', render: renderRecipe, parent: 'potraviny' },
   jedalnicky: { title: 'Jedálničky', render: renderMealPlans, parent: 'vyziva' },
   jedalnicek: { title: 'Jedálniček', render: renderMealPlan, parent: 'jedalnicky' },
-  zdravie: { title: 'Zdravie', render: () => sectionStub('Zdravie', 'Denník energie, spánku a príznakov, import z Apple Zdravia a zdravotný súhrn pribudnú v etape 4.') },
+  zdravie: { title: 'Zdravie', render: renderHealth },
   viac: { title: 'Viac', render: renderMore },
   zdroje: { title: 'Zdroje', render: renderSources, parent: 'viac' },
   tipy: { title: 'Pravidlá a moje tipy', render: renderTips, parent: 'viac' },
@@ -172,13 +173,6 @@ async function renderTipForm() {
   return form;
 }
 
-async function sectionStub(area, text) {
-  const tips = await tipsFor(area);
-  return h('div', {},
-    placeholder(text),
-    tips.length ? h('section', { class: 'card' }, h('h2', {}, 'Moje tipy'), tips) : null,
-  );
-}
 
 // Riadok s ukazovateľom plnenia cieľa.
 export function progressRow(g) {
