@@ -42,7 +42,7 @@ export function fmtDate(iso) {
 export function sourceRef(key) {
   const s = SOURCES[key];
   if (!s) return h('span', { class: 'src unverified' }, 'Zdroj: pravidlo appky (neoverené)');
-  const url = s.doi ? `https://doi.org/${s.doi}` : null;
+  const url = s.doi ? `https://doi.org/${s.doi}` : s.url || null;
   return h('span', { class: 'src' }, 'Zdroj: ', url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, s.cite) : s.cite);
 }
 
@@ -106,4 +106,14 @@ export function rerender() {
 
 export function hashArg() {
   return decodeURIComponent(location.hash.split('?')[1] || '');
+}
+
+// Parametre v adrese: #obrazovka?date=2026-12-12&meal=obed
+export function hashParams() {
+  return new URLSearchParams(location.hash.split('?')[1] || '');
+}
+
+// Slovenské tvary: plural(1,'položka','položky','položiek')
+export function plural(n, one, few, many) {
+  return n === 1 ? one : n >= 2 && n <= 4 ? few : many;
 }

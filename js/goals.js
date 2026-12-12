@@ -73,7 +73,7 @@ export async function dailyGoals(date) {
     if (profile?.heightCm && age && kg) bmr = bmrFemale(kg, profile.heightCm, age);
     else bmrMissing = 'Doplň výšku, dátum narodenia a váhu v profile.';
   }
-  const kcalGoal = bmr ? Math.round(bmr * (profile?.pal || 1.4)) : null;
+  const kcalGoal = bmr ? Math.round(bmr * (profile?.pal || 1.4) + (P.kcalOffset?.value || 0)) : null;
 
   return [
     { key: 'kcal', label: 'Energia', unit: 'kcal', value: sum(food, 'kcal'), goal: kcalGoal, overLimit: 110,
@@ -82,7 +82,7 @@ export async function dailyGoals(date) {
       goal: kg ? Math.round(P.proteinGPerKg.value * kg) : null,
       missing: kg ? null : 'Zapíš si váhu v meraniach.', link: '#profil' },
     { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value },
-    { key: 'water', label: 'Voda', unit: 'l', value: Number(journal?.waterL) || 0, goal: P.waterL.value },
+    { key: 'water', label: 'Voda (vypitá)', unit: 'l', digits: 2, value: Number(journal?.waterL) || 0, goal: P.waterL.value },
     { key: 'sleep', label: 'Spánok', unit: 'h', value: Number(journal?.sleepH) || 0, goal: P.sleepH.value },
   ];
 }

@@ -6,6 +6,7 @@ import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
 import { TYPES, typeKey } from './training.js';
+import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, setNutritionProgressRow } from './nutrition.js';
 import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
@@ -20,7 +21,13 @@ const VIEWS = {
   cviky: { title: 'Cviky a história', render: renderExercises, parent: 'cvicenie' },
   cvik: { title: 'Cvik', render: renderExercise, parent: 'cviky' },
   'cvik-novy': { title: 'Vlastný cvik', render: renderExerciseForm, parent: 'cviky' },
-  vyziva: { title: 'Výživa', render: () => sectionStub('Výživa', 'Jedálniček, potraviny z obalu a zápis jedla pribudnú v etape 3. Váhu a zloženie tela zapisuješ v Prehľad → Profil a merania.') },
+  vyziva: { title: 'Výživa', render: renderNutrition },
+  jedlo: { title: 'Pridať jedlo', render: renderAddFood, parent: 'vyziva' },
+  zaznam: { title: 'Upraviť záznam', render: renderEntry, parent: 'vyziva' },
+  potraviny: { title: 'Moje potraviny', render: renderFoods, parent: 'vyziva' },
+  potravina: { title: 'Potravina', render: renderFoodForm, parent: 'potraviny' },
+  jedalnicky: { title: 'Jedálničky', render: renderMealPlans, parent: 'vyziva' },
+  jedalnicek: { title: 'Jedálniček', render: renderMealPlan, parent: 'jedalnicky' },
   zdravie: { title: 'Zdravie', render: () => sectionStub('Zdravie', 'Denník energie, spánku a príznakov, import z Apple Zdravia a zdravotný súhrn pribudnú v etape 4.') },
   viac: { title: 'Viac', render: renderMore },
   zdroje: { title: 'Zdroje', render: renderSources, parent: 'viac' },
@@ -87,7 +94,7 @@ async function renderTips() {
           ? [h('span', { class: 'badge mine' }, 'Podľa tvojho tipu'), ' ',
              h('span', { class: 'small muted' }, `(predvolené: ${fmtNum(p.def)} ${p.unit})`),
              tipSourceEl(p.overriddenBy)]
-          : [h('span', { class: 'badge ' + p.status }, STATUS_LABEL[p.status]), ' ', sourceRef(p.src)],
+          : [h('span', { class: 'badge ' + p.status }, STATUS_LABEL[p.status]), ' ', p.src ? sourceRef(p.src) : h('span', { class: 'src' }, 'Zmeníš ju vlastným tipom (Pridať tip → Zmeniť číslo).')],
       )),
     )),
   );
@@ -174,7 +181,7 @@ async function sectionStub(area, text) {
 
 // Riadok s ukazovateľom plnenia cieľa.
 export function progressRow(g) {
-  const fmt = (v) => Number(v).toLocaleString('sk-SK', { maximumFractionDigits: 1 });
+  const fmt = (v) => Number(v).toLocaleString('sk-SK', { maximumFractionDigits: g.digits ?? 1 });
   const pct = percent(g.value, g.goal);
   if (pct === null) {
     return h('div', { class: 'progress' },
@@ -382,6 +389,7 @@ async function init() {
   window.addEventListener('hashchange', () => route());
   window.addEventListener('rerender', () => route(true));
   setProgressRow(progressRow);
+  setNutritionProgressRow(progressRow);
   await db.openDB();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   route();

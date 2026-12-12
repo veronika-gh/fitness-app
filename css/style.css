@@ -297,3 +297,21 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .cal-dots .cicon { width: 20px; height: 20px; }
 .cal-dots .cicon:only-child { width: 24px; height: 24px; grid-column: span 2; }
 .leg-item .cicon { width: 18px; height: 18px; }
+.badge.setting { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+
+/* ---------- Výživa ---------- */
+.water-btns { align-items: center; margin: 6px 0 10px; }
+.ranges { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.range-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 3px 0; }
+.range-row.good strong { color: var(--good); } .range-row.mid strong { color: var(--mid); } .range-row.low strong { color: var(--low); }
+.big-input { font-size: 24px !important; text-align: center; }
+.nut-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+.nut-grid > div { display: flex; flex-direction: column; }
+.portion-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.portion-row input:not(.num) { flex: 1; min-width: 0; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.portion-row input.num { width: 80px; flex: none; }
+.grow { flex: 1; min-width: 0; }
+.form label.sub { padding-left: 16px; font-weight: 500; }
+.inline-select { flex: 1; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.pad { padding: 10px; }
+.pick-item .muted { font-weight: 400; }

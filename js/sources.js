@@ -49,6 +49,10 @@ export const SOURCES = {
     doi: '10.1519/JSC.0000000000001049',
     pmid: '26049792',
   },
+  eu1169: {
+    cite: 'Nariadenie Európskeho parlamentu a Rady (EÚ) č. 1169/2011 o poskytovaní informácií o potravinách spotrebiteľom, príloha XIV (konverzné koeficienty) a príloha XV (poradie údajov).',
+    url: 'https://eur-lex.europa.eu/legal-content/SK/TXT/?uri=CELEX:32011R1169',
+  },
   aasm2015: {
     cite: 'Watson NF, et al. Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the AASM and SRS. Sleep. 2015;38(6):843-844.',
     doi: '10.5665/sleep.4716',
@@ -76,6 +80,7 @@ export const RULES = [
   { area: 'Bielkoviny', text: 'Pri silovom tréningu nad ~1,62 g/kg/deň (95 % CI 1,03–2,20) už ďalšie zvyšovanie neprinieslo väčší prírastok svalovej hmoty. Bod zlomu nebol štatisticky významný (p = 0,079).', src: 'morton2018', status: 'full' },
   { area: 'Bielkoviny', text: 'Referenčný príjem (PRI) pre dospelých: 0,83 g/kg/deň.', src: 'efsa2017', status: 'full' },
   { area: 'Makroživiny', text: 'Sacharidy 45–60 % energie, tuky 20–35 % energie, vláknina 25 g/deň (dospelí).', src: 'efsa2017', status: 'full' },
+  { area: 'Potraviny', text: 'Kontrola údajov z obalu: energia = 4 kcal/g sacharidy + 4 kcal/g bielkoviny + 9 kcal/g tuky + 2 kcal/g vláknina (ďalšie zložky ako polyoly alebo alkohol majú iné koeficienty). Pri veľkom rozdiele appka upozorní na možný preklep.', src: 'eu1169', status: 'full' },
   { area: 'Voda', text: 'Primeraný celkový príjem vody, ženy: 2,0 l/deň (tehotenstvo 2,3 l/deň), vrátane vody z jedla.', src: 'efsa2017', status: 'full' },
   { area: 'Spánok', text: 'Dospelí by mali spať pravidelne 7 a viac hodín denne. Plný text sa zatiaľ nepodarilo prečítať.', src: 'aasm2015', status: 'unverified' },
 ];
@@ -84,6 +89,7 @@ export const STATUS_LABEL = {
   full: 'Overené v plnom texte',
   abstract: 'Overené v abstrakte',
   unverified: 'NEOVERENÉ',
+  setting: 'Tvoje nastavenie',
 };
 
 // Nastaviteľné parametre, podľa ktorých appka plánuje cvičenie a stravu.
@@ -101,6 +107,7 @@ export const PARAMS = {
   fatPctMax:         { label: 'Tuky – maximum', unit: '% energie', def: 35, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
   fiberG:            { label: 'Vláknina', unit: 'g/deň', def: 25, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
   waterL:            { label: 'Voda (celkovo, aj z jedla)', unit: 'l/deň', def: 2.0, min: 0.5, max: 6, src: 'efsa2017', status: 'full', area: 'Výživa' },
+  kcalOffset:        { label: 'Úprava cieľa energie (+/−)', unit: 'kcal/deň', def: 0, min: -1500, max: 1500, src: null, status: 'setting', area: 'Výživa' },
   sleepH:            { label: 'Spánok – minimum', unit: 'h', def: 7, min: 4, max: 12, src: 'aasm2015', status: 'unverified', area: 'Zdravie' },
 };
 
