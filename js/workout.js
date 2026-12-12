@@ -6,7 +6,7 @@ import { isoAddDays, weekStart, percent, level, sleepFor } from './goals.js';
 import {
   TYPES, SELECTABLE_TYPES, typeKey, EQUIPMENT, GROUPS, VOLUME_GROUPS, LIBRARY, LOAD_MODES,
   allExercises, exerciseById, fitsEquipment, groupsForType, suggestLoad, doneSets,
-  cardioEquivalentMin, lastPerformance, fmtSet, placeOf,
+  cardioEquivalentMin, lastPerformance, fmtSet, placeOf, strainInfo,
 } from './training.js';
 
 // Riadok s pruhom plnenia – definovaný v app.js, sem sa odovzdá pri štarte.
@@ -323,6 +323,7 @@ async function readinessCard(w, save, P) {
 async function cardioCard(w, save) {
   const c = (w.cardio ||= { intensity: 'stredna' });
   const acts = (await allExercises()).filter((e) => e.mode === 'cardio');
+  const cardioSi = strainInfo(c.activityId, await warnPrefs());
   const upd = (key, num) => async (ev) => {
     if (num) {
       const v = parseNum(ev.target.value);
@@ -331,6 +332,7 @@ async function cardioCard(w, save) {
     } else c[key] = ev.target.value;
     if (key === 'activityId') c.activityName = acts.find((a) => a.id === c.activityId)?.name || '';
     await save();
+    if (key === 'activityId') rerender();
   };
   return h('section', { class: 'card form' },
     h('h2', {}, 'Kardio'),
@@ -343,12 +345,17 @@ async function cardioCard(w, save) {
     h('label', {}, 'Intenzita', h('select', { onchange: async (ev) => { c.intensity = ev.target.value; await save(); } },
       h('option', { value: 'stredna', selected: c.intensity !== 'vysoka' }, 'Stredná'),
       h('option', { value: 'vysoka', selected: c.intensity === 'vysoka' }, 'Vysoká (počíta sa 2×)'))),
+    strainNote(cardioSi),
     sourceRef('who2020'),
   );
 }
 
+const warnPrefs = async () => (await db.get('settings', 'profile'))?.value?.warn || {};
+const strainNote = (si) => si ? h('p', { class: 'small info-note' }, `ℹ️ Viac zaťažuje: ${si.label.toLowerCase()}. Šetrnejšie: ${si.alt.join(', ')}. Ak ti ho schválila fyzioterapeutka, pokojne pokračuj.`) : null;
+
 async function exerciseCard(w, i, save) {
   const e = w.exercises[i];
+  const si = strainInfo(e.exerciseId, await warnPrefs());
   const last = await lastPerformance(e.exerciseId, w.date, w.id);
   const isHold = e.mode === 'hold';
 
@@ -381,6 +388,7 @@ async function exerciseCard(w, i, save) {
       h('a', { href: '#cvik?' + encodeURIComponent(e.exerciseId), class: 'ex-name' }, e.name),
       h('span', { class: 'small muted' }, GROUPS[e.group] || ''),
     ),
+    strainNote(si),
     last ? h('p', { class: 'small muted' }, `Minule (${fmtDate(last.date)}): `, last.sets.map((s) => fmtSet(s, e.mode)).join(', '))
       : h('p', { class: 'small muted' }, 'Tento cvik ešte nemáš zapísaný.'),
     e.sets.map(setRow),
@@ -447,6 +455,7 @@ function finishCard(w, save) {
 // ---------- Výber cviku ----------
 async function pickerCard(equipment, type, onPick) {
   const all = await allExercises();
+  const warn = await warnPrefs();
   let showAll = false;
   const list = h('div', { class: 'pick-list' });
   const search = h('input', { type: 'search', placeholder: 'Hľadať cvik…', 'aria-label': 'Hľadať cvik' });
@@ -456,7 +465,8 @@ async function pickerCard(equipment, type, onPick) {
     const q = norm(search.value.trim());
     const items = all.filter((e) => (showAll || (fitsEquipment(e, equipment) && groups.includes(e.group))) && (!q || norm(e.name).includes(q)));
     list.replaceChildren(...(items.length ? items.map((e) => h('button', { type: 'button', class: 'pick-item', onclick: () => onPick(e) },
-      h('span', {}, e.name), h('span', { class: 'small muted' }, GROUPS[e.group]))) : [h('p', { class: 'muted' }, 'Nič sa nenašlo.')]));
+      h('span', {}, e.name, strainInfo(e.id, warn) ? h('span', { class: 'info-tag', title: 'Viac zaťažuje ' + strainInfo(e.id, warn).label.toLowerCase() }, ' ℹ️') : null),
+      h('span', { class: 'small muted' }, GROUPS[e.group]))) : [h('p', { class: 'muted' }, 'Nič sa nenašlo.')]));
   };
   search.addEventListener('input', draw);
   allChk.addEventListener('change', () => { showAll = allChk.checked; draw(); });
@@ -590,6 +600,7 @@ export async function renderExercise() {
       h('h2', {}, ex.name),
       h('p', { class: 'small muted' }, `${GROUPS[ex.group]} · ${placeTags(ex.equip)}`),
       ex.group === 'panvove' ? h('p', { class: 'small' }, 'Správnu techniku si over s fyzioterapeutom.') : null,
+      strainNote(strainInfo(ex.id, await warnPrefs())),
       ex.builtin ? null : h('a', { class: 'btn secondary small-btn', href: '#cvik-novy?' + encodeURIComponent(ex.id) }, 'Upraviť cvik'),
     ),
     chartKg.length >= 2 ? h('section', { class: 'card' }, h('h3', {}, 'Najvyššia váha v tréningu (kg)'), lineChart(chartKg, { label: 'kg', unit: 'kg', digits: 1 })) : null,

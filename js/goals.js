@@ -17,6 +17,11 @@ export function bmrFemale(kg, cm, age) {
 }
 
 // overLimit: nad túto hranicu (v %) je cieľ prekročený → oranžová (napr. kalórie).
+// Horný limit: do 90 % v poriadku, 90–100 % blízko limitu, nad 100 % prekročené.
+export function limitLevel(pct) {
+  return pct > 100 ? 'low' : pct > 90 ? 'mid' : 'good';
+}
+
 export function level(pct, overLimit = null) {
   if (overLimit && pct > overLimit) return 'over';
   if (pct >= 90) return 'good';
@@ -89,6 +94,11 @@ export async function dailyGoals(date) {
       goal: kg ? Math.round(P.proteinGPerKg.value * kg) : null,
       missing: kg ? null : 'Zapíš si váhu v meraniach.', link: '#profil' },
     { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value },
+    // Horné limity (WHO). Nasýtené tuky: % z cieľa energie, bez cieľa z toho, čo už bolo zjedené.
+    { key: 'salt', label: 'Soľ (najviac)', unit: 'g', digits: 1, limit: true, value: sum(food, 'salt'), goal: P.saltMaxG.value },
+    { key: 'satFat', label: 'Nasýtené tuky (najviac)', unit: 'g', digits: 1, limit: true, value: sum(food, 'satFat'),
+      goal: (kcalGoal || sum(food, 'kcal')) ? Math.round(((kcalGoal || sum(food, 'kcal')) * P.satFatPctMax.value) / 100 / 9) : null,
+      missing: 'Zatiaľ nie je známy príjem ani cieľ energie.' },
     { key: 'water', label: 'Voda (vypitá)', unit: 'l', digits: 2, value: Number(journal?.waterL) || 0, goal: P.waterL.value },
     { key: 'sleep', label: 'Spánok', unit: 'h', value: sleep?.h || 0, goal: P.sleepH.value },
   ];

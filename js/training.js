@@ -181,3 +181,18 @@ export function fmtSet(s, mode) {
   const r = `${s.reps ?? '?'}×`;
   return s.kg ? `${r} ${String(s.kg).replace('.', ',')} kg` : r.replace('×', ' opak.');
 }
+
+// Cviky, ktoré viac zaťažujú určité kĺby / majú dopady. Zobrazí sa len ako info,
+// ak si to zapneš v profile (napr. podľa odporúčania fyzioterapeuta). Nič neblokuje.
+export const STRAIN_TYPES = {
+  kolenaBedra: { label: 'Kolená a bedrá', hint: 'ťažké drepy s činkou a výpady',
+    ids: ['drep-osa', 'vypad', 'bulharsky'], alt: ['Mostík (glute bridge)', 'Hip thrust', 'Unožovanie / abdukcia s gumou'] },
+  dopad: { label: 'Dopady (beh, skoky)', hint: 'kardio s nárazmi',
+    ids: ['beh'], alt: ['Bicykel / rotoped', 'Veslársky trenažér', 'Eliptický trenažér'] },
+};
+export function strainInfo(exerciseId, warn = {}) {
+  for (const [k, t] of Object.entries(STRAIN_TYPES)) {
+    if (warn[k] && t.ids.includes(exerciseId)) return { type: k, label: t.label, alt: t.alt };
+  }
+  return null;
+}

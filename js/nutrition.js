@@ -250,6 +250,8 @@ export async function renderNutrition() {
       progressRow({ ...g.kcal, value: tot.kcal }),
       progressRow({ ...g.protein, value: tot.protein }),
       progressRow({ ...g.fiber, value: tot.fiber }),
+      progressRow({ ...g.salt, value: tot.salt || 0 }),
+      progressRow({ ...g.satFat, value: tot.satFat || 0 }),
       progressRow({ ...g.water, value: Number(journal.waterL) || 0 }),
       h('div', { class: 'row water-btns' },
         h('span', { class: 'small' }, 'Voda:'),

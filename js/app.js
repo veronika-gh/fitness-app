@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { SOURCES, RULES, STATUS_LABEL, PARAMS, TIP_AREAS } from './sources.js';
 import { getParams, safeUrl } from './params.js';
-import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js';
+import { dailyGoals, weeklyGoals, percent, level, limitLevel, LEVEL_LABEL } from './goals.js';
 
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
@@ -220,17 +220,19 @@ export function progressRow(g) {
       h('div', { class: 'progress-head' }, h('span', {}, g.label), h('span', { class: 'muted' }, '—')),
       h('p', { class: 'small muted' }, g.missing || 'Cieľ nie je nastavený.', g.link ? [' ', h('a', { href: g.link }, 'Otvoriť profil')] : null));
   }
-  const lvl = level(pct, g.overLimit);
+  const lvl = g.limit ? limitLevel(pct) : level(pct, g.overLimit);
+  const label = g.limit ? { good: 'v limite', mid: 'blízko limitu', low: 'nad limitom' }[lvl] : LEVEL_LABEL[lvl];
   const fill = h('div', { class: 'fill' });
   fill.style.width = Math.min(pct, 100) + '%'; // cez CSSOM – CSP nepovoľuje atribút style
   return h('div', { class: 'progress ' + lvl },
     h('div', { class: 'progress-head' },
       h('span', {}, g.label),
-      h('span', {}, `${fmt(g.value)} / ${fmt(g.goal)} ${g.unit} · `, h('strong', {}, pct + ' %'))),
+      h('span', {}, `${fmt(g.value)} / ${g.limit ? 'max ' : ''}${fmt(g.goal)} ${g.unit} · `, h('strong', {}, pct + ' %'))),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(pct, 100),
-      'aria-label': `${g.label} ${pct} % – ${LEVEL_LABEL[lvl]}` },
+      'aria-label': `${g.label} ${pct} % – ${label}` },
       fill),
     lvl === 'over' ? h('p', { class: 'small over-note' }, `Prekročené o ${pct - 100} %`) : null,
+    g.limit && pct > 100 ? h('p', { class: 'small warn-text' }, `Nad limitom o ${pct - 100} %`) : null,
   );
 }
 
@@ -248,7 +250,7 @@ async function renderOverview() {
       h('h2', {}, 'Dnes – ' + fmtDate(today)),
       daily.map(progressRow),
       h('p', { class: 'small muted legend' },
-        h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené'),
+        h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené', h('br'), 'Soľ a nasýtené tuky sú limity: zelená = v limite, oranžová = blízko, červená = nad limitom.'),
     ),
     await supplementsCard(today),
     h('section', { class: 'card' },

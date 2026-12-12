@@ -1,5 +1,6 @@
 // Profil a merania tela (váha, kostná hmota, tuk, svaly, voda, bazálny metabolizmus).
 import * as db from './db.js';
+import { STRAIN_TYPES } from './training.js';
 import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart } from './ui.js';
 import { PAL_LEVELS, bmrFemale, ageFrom } from './goals.js';
 
@@ -103,7 +104,8 @@ function profileForm(p, rows) {
     if (heightCm !== null && !(heightCm >= 120 && heightCm <= 220)) return toast('Výška musí byť 120–220 cm.');
     const birthDate = String(f.get('birthDate') || '');
     if (birthDate && !(ageFrom(birthDate) >= 18 && ageFrom(birthDate) <= 100)) return toast('Skontroluj dátum narodenia.');
-    const value = { heightCm, birthDate: birthDate || null, pal: Number(f.get('pal')), bmrSource: f.get('bmrSource') };
+    const warn = Object.fromEntries(Object.keys(STRAIN_TYPES).map((k) => [k, f.get('warn-' + k) === 'on']));
+    const value = { heightCm, birthDate: birthDate || null, pal: Number(f.get('pal')), bmrSource: f.get('bmrSource'), warn };
     await db.put('settings', { id: 'profile', value });
     toast('Profil uložený.');
   } },
@@ -122,6 +124,12 @@ function profileForm(p, rows) {
       h('span', { class: 'small muted block' }, hasMeasuredBmr
         ? 'Hodnotu z merania vypočíta tvoja váha alebo prístroj podľa vlastného vzorca. Appka ju neoveruje.'
         : 'Zatiaľ nemáš zapísaný bazálny metabolizmus z merania – použije sa výpočet.')),
+    h('fieldset', { class: 'warn-set' },
+      h('legend', {}, 'Upozorniť pri cvikoch (len info)'),
+      Object.entries(STRAIN_TYPES).map(([k, t]) => h('label', { class: 'check-row' },
+        h('input', { type: 'checkbox', name: 'warn-' + k, checked: !!p.warn?.[k] }),
+        h('span', {}, h('strong', {}, t.label), h('span', { class: 'small muted' }, ' – ' + t.hint)))),
+      h('span', { class: 'small muted block' }, 'Pri týchto cvikoch sa zobrazí poznámka a šetrnejšie alternatívy. Cviky ostanú dostupné – nastav si ich s fyzioterapeutom.')),
     h('button', { class: 'btn', type: 'submit' }, 'Uložiť profil'),
   );
   return form;

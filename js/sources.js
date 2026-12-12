@@ -5,6 +5,14 @@
 // Overované: 2026-12-12 cez PubMed / PubMed Central (NCBI E-utilities) a EFSA PDF.
 
 export const SOURCES = {
+  whoSalt: {
+    cite: 'WHO. Salt reduction – fact sheet (2023). Dospelí: menej ako 2000 mg sodíka denne = menej ako 5 g soli. Vychádza z WHO Guideline: Sodium intake for adults and children (2012).',
+    url: 'https://www.who.int/news-room/fact-sheets/detail/salt-reduction',
+  },
+  whoDiet: {
+    cite: 'WHO. Healthy diet – fact sheet. „No more than 10% of total energy intake should come from saturated fat.“ Vychádza z WHO Guideline: Saturated fatty acid and trans-fatty acid intake for adults and children (2023).',
+    url: 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet',
+  },
   who2020: {
     cite: 'Bull FC, et al. World Health Organization 2020 guidelines on physical activity and sedentary behaviour. Br J Sports Med. 2020;54(24):1451-1462.',
     doi: '10.1136/bjsports-2020-102955',
@@ -62,6 +70,8 @@ export const SOURCES = {
 
 // Pravidlá a čísla, ktoré appka používa. Každé má zdroj a stav overenia.
 export const RULES = [
+  { area: 'Výživa', text: 'Soľ: dospelí menej ako 5 g denne (menej ako 2000 mg sodíka). Appka to zobrazuje ako horný limit.', src: 'whoSalt', status: 'full' },
+  { area: 'Výživa', text: 'Nasýtené tuky: najviac 10 % celkového energetického príjmu. Appka počíta gramy z cieľa energie (10 % ÷ 9 kcal/g).', src: 'whoDiet', status: 'full' },
   { area: 'Pohyb', text: 'Dospelí: 150–300 min aeróbnej aktivity strednej intenzity alebo 75–150 min vysokej intenzity týždenne (alebo kombinácia).', src: 'who2020', status: 'full' },
   { area: 'Pohyb', text: 'Prepočet kardia: 1 min vysokej intenzity sa počíta ako 2 min strednej (odvodené z rozsahov 150–300 min stredná vs. 75–150 min vysoká a „ekvivalentná kombinácia“).', src: 'who2020', status: 'full' },
   { area: 'Pohyb', text: 'Posilňovanie všetkých veľkých svalových skupín strednej alebo vyššej intenzity aspoň 2 dni v týždni.', src: 'who2020', status: 'full' },
@@ -106,6 +116,8 @@ export const PARAMS = {
   fatPctMin:         { label: 'Tuky – minimum', unit: '% energie', def: 20, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
   fatPctMax:         { label: 'Tuky – maximum', unit: '% energie', def: 35, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
   fiberG:            { label: 'Vláknina', unit: 'g/deň', def: 25, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
+  saltMaxG:          { label: 'Soľ – najviac', unit: 'g/deň', def: 5, min: 1, max: 15, src: 'whoSalt', status: 'full', area: 'Výživa' },
+  satFatPctMax:      { label: 'Nasýtené tuky – najviac', unit: '% energie', def: 10, min: 3, max: 20, src: 'whoDiet', status: 'full', area: 'Výživa' },
   waterL:            { label: 'Voda (celkovo, aj z jedla)', unit: 'l/deň', def: 2.0, min: 0.5, max: 6, src: 'efsa2017', status: 'full', area: 'Výživa' },
   kcalOffset:        { label: 'Úprava cieľa energie (+/−)', unit: 'kcal/deň', def: 0, min: -1500, max: 1500, src: null, status: 'setting', area: 'Výživa' },
   sleepH:            { label: 'Spánok – minimum', unit: 'h', def: 7, min: 4, max: 12, src: 'aasm2015', status: 'unverified', area: 'Zdravie' },
