@@ -4,7 +4,7 @@ import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, re
 import { getParams } from './params.js';
 import { isoAddDays, weekStart, percent, level } from './goals.js';
 import {
-  TYPES, EQUIPMENT, GROUPS, VOLUME_GROUPS, LIBRARY, LOAD_MODES,
+  TYPES, SELECTABLE_TYPES, typeKey, EQUIPMENT, GROUPS, VOLUME_GROUPS, LIBRARY, LOAD_MODES,
   allExercises, exerciseById, fitsEquipment, groupsForType, suggestLoad, doneSets,
   cardioEquivalentMin, lastPerformance, fmtSet, placeOf,
 } from './training.js';
@@ -33,10 +33,10 @@ const ICON_SHAPES = {
   sila: [['path', { transform: 'rotate(-45 12 12)', d: 'M1.5 9.5h2V7a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v3.5h8V7a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v2.5h2v5h-2V17a1 1 0 0 1-1 1H17a1 1 0 0 1-1-1v-3.5H8V17a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1v-2.5h-2z' }]],
   kardio: [['path', { d: 'M12 20.5c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.5 5.1 4.5 7.7 4.5c1.7 0 3.2.9 4.3 2.3 1.1-1.4 2.6-2.3 4.3-2.3 2.6 0 4.7 2 4.7 4.8 0 3.8-3.4 6.8-8.2 10.9-.2.2-.5.3-.8.3z' }]],
   panvove: [['polygon', { points: starPoints(12, 12.6, 9.5, 4) }]],
-  volno: [['path', { d: 'M6 6l12 12M18 6L6 18', class: 'stroke-only' }]],
   ine: [['circle', { cx: 12, cy: 12, r: 6 }]],
 };
 export function typeIcon(type, done = true) {
+  type = typeKey(type);
   const svg = document.createElementNS(SVGNS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('class', `cicon t-${type}` + (done ? ' done' : ' planned'));
@@ -50,6 +50,7 @@ export function typeIcon(type, done = true) {
 }
 
 function typeBadge(type) {
+  type = typeKey(type);
   return h('span', { class: 'tbadge t-' + type }, TYPES[type]?.label || type);
 }
 
@@ -158,7 +159,7 @@ async function calendar(month) {
     ),
     h('div', { class: 'cal-grid' }, DOW.map((d) => h('span', { class: 'cal-dow' }, d)), cells),
     h('div', { class: 'small muted cal-legend' },
-      Object.entries(TYPES).map(([k, t]) => h('span', { class: 'leg-item' }, typeIcon(k, true), ' ', t.label.split(' ')[0].replace('/', ''))),
+      SELECTABLE_TYPES.map(([k, t]) => h('span', { class: 'leg-item' }, typeIcon(k, true), ' ', t.label.split(' ')[0])),
       h('div', {}, 'Plná značka = hotovo, obrys = naplánované.')),
   );
 }
@@ -169,7 +170,7 @@ export async function renderDay() {
   const ws = await db.byDateRange('workouts', date, date);
   const templates = (await db.getAll('templates')).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
 
-  const type = h('select', { name: 'type' }, Object.entries(TYPES).map(([k, t]) => h('option', { value: k }, t.label)));
+  const type = h('select', { name: 'type' }, SELECTABLE_TYPES.map(([k, t]) => h('option', { value: k }, t.label)));
   const equipment = h('select', { name: 'equipment' }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k }, e.label)));
   const tpl = h('select', { name: 'template' }, h('option', { value: '' }, '— bez šablóny —'),
     templates.map((t) => h('option', { value: t.id }, `${t.name} (${TYPES[t.type]?.label || ''})`)));
@@ -235,9 +236,9 @@ export async function renderWorkout() {
   const save = async () => { w.updatedAt = new Date().toISOString(); await db.put('workouts', w); };
 
   const parts = [headerCard(w, save)];
-  if (w.type !== 'volno') parts.push(await readinessCard(w, save, P));
+  parts.push(await readinessCard(w, save, P));
   if (w.type === 'kardio') parts.push(await cardioCard(w, save));
-  if (w.type !== 'volno') {
+  {
     for (let i = 0; i < (w.exercises || []).length; i++) parts.push(await exerciseCard(w, i, save));
     parts.push(picker?.for === 'workout' && picker.id === w.id
       ? await pickerCard(w.equipment, w.type, async (ex) => {
@@ -255,7 +256,7 @@ function headerCard(w, save) {
     h('div', {}, typeBadge(w.type), w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : h('span', { class: 'muted small' }, ' naplánované')),
     h('label', {}, 'Dátum', h('input', { type: 'date', value: w.date, onchange: async (ev) => { if (ev.target.value) { w.date = ev.target.value; await save(); toast('Presunuté na ' + fmtDate(w.date)); } } })),
     h('div', { class: 'two' },
-      h('label', {}, 'Typ', h('select', { onchange: change('type') }, Object.entries(TYPES).map(([k, t]) => h('option', { value: k, selected: k === w.type }, t.label)))),
+      h('label', {}, 'Typ', h('select', { onchange: change('type') }, SELECTABLE_TYPES.map(([k, t]) => h('option', { value: k, selected: k === typeKey(w.type) }, t.label)))),
       h('label', {}, 'Kde', h('select', { onchange: change('equipment') }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k, selected: k === placeOf(w.equipment) }, e.label)))),
     ),
     h('label', {}, 'Názov', h('input', { value: w.title || '', onchange: change('title') })),
@@ -412,7 +413,7 @@ function finishCard(w, save) {
           } }, '✓ Dokončiť tréning'),
     ),
     h('div', { class: 'row' },
-      w.type !== 'kardio' && w.type !== 'volno' ? h('button', { class: 'btn secondary small-btn', onclick: async () => {
+      w.type !== 'kardio' ? h('button', { class: 'btn secondary small-btn', onclick: async () => {
         const name = prompt('Názov šablóny:', w.title || TYPES[w.type]?.label);
         if (!name) return;
         const t = {
@@ -525,7 +526,7 @@ export async function renderTemplate() {
     h('section', { class: 'card form' },
       h('label', {}, 'Názov', h('input', { value: t.name, onchange: ch('name') })),
       h('div', { class: 'two' },
-        h('label', {}, 'Typ', h('select', { onchange: ch('type', true) }, Object.entries(TYPES).filter(([k]) => k !== 'volno').map(([k, x]) => h('option', { value: k, selected: k === t.type }, x.label)))),
+        h('label', {}, 'Typ', h('select', { onchange: ch('type', true) }, SELECTABLE_TYPES.map(([k, x]) => h('option', { value: k, selected: k === t.type }, x.label)))),
         h('label', {}, 'Kde', h('select', { onchange: ch('equipment', true) }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k, selected: k === placeOf(t.equipment) }, e.label)))),
       ),
       h('label', {}, 'Poznámka (vybavenie, pokyny od trénera…)', h('textarea', { rows: 3, onchange: ch('note') }, t.note || '')),

@@ -6,11 +6,16 @@ export const TYPES = {
   kardio: { label: 'Kardio', color: 'kardio' },
   panvove: { label: 'Panvové dno', color: 'panvove' },
   ine: { label: 'Iné (mobilita, strečing…)', color: 'ine' },
-  volno: { label: 'Voľno / regenerácia', color: 'volno' },
+  // Voľno sa už nedá vybrať; staršie záznamy sa zobrazia ako „Iné“.
+  volno: { label: 'Iné', color: 'ine', hidden: true },
 };
 
 // Miesto tréningu. Doma = cviky bez vybavenia, s gumami alebo jednoručkami;
 // posilňovňa = všetko. Konkrétne vybavenie si píšeš do poznámky.
+// Typy, ktoré sa dajú vybrať (bez skrytých).
+export const SELECTABLE_TYPES = Object.entries(TYPES).filter(([, t]) => !t.hidden);
+export const typeKey = (t) => (t === 'volno' ? 'ine' : t);
+
 export const EQUIPMENT = {
   doma: { label: 'Doma', includes: ['bez', 'gumy', 'jednorucky', 'doma'] },
   posilnovna: { label: 'Posilňovňa', includes: ['bez', 'gumy', 'jednorucky', 'doma', 'posilnovna'] },

@@ -5,7 +5,7 @@ import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js
 
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
-import { TYPES } from './training.js';
+import { TYPES, typeKey } from './training.js';
 import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
@@ -218,7 +218,7 @@ async function renderOverview() {
     h('section', { class: 'card' },
       h('h3', {}, 'Tréning dnes'),
       todaysW.length ? todaysW.map((w) => h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
-        h('span', { class: 'edit-row-text' }, h('span', { class: 'tbadge t-' + w.type }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? ' ✓' : ''),
+        h('span', { class: 'edit-row-text' }, h('span', { class: 'tbadge t-' + typeKey(w.type) }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? ' ✓' : ''),
         h('span', { class: 'edit-btn' }, '›'))) : h('p', { class: 'muted' }, 'Nič naplánované.'),
       h('a', { class: 'btn secondary', href: '#den?' + today }, '+ Pridať tréning'),
     ),
