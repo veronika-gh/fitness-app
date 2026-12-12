@@ -291,3 +291,9 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .cal-dots { gap: 2px; }
 .leg-item { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; white-space: nowrap; }
 .leg-item .cicon { width: 14px; height: 14px; }
+/* Väčšie značky v kalendári: max 2 vedľa seba */
+.cal-day { min-height: 64px; padding: 5px 0 6px; }
+.cal-dots { display: grid; grid-template-columns: repeat(2, auto); gap: 2px 3px; justify-content: center; justify-items: center; }
+.cal-dots .cicon { width: 20px; height: 20px; }
+.cal-dots .cicon:only-child { width: 24px; height: 24px; grid-column: span 2; }
+.leg-item .cicon { width: 18px; height: 18px; }
