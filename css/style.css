@@ -340,3 +340,4 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .info-note { background: color-mix(in srgb, var(--t-sila) 10%, transparent); border-left: 3px solid var(--t-sila); padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
 .warn-set { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
 .warn-set legend { font-weight: 600; padding: 0 4px; }
+.rtag.rohlik { width: fit-content; align-self: flex-start; background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); font-weight: 600; }

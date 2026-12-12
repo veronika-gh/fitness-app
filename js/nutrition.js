@@ -64,7 +64,7 @@ async function foods() {
   return own;
 }
 
-const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : null);
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.ext === 'rohlik' ? h('span', { class: 'rtag rohlik' }, 'Rohlík') : null);
 
 // ---------- Recepty (uvarené jedlá) ----------
 // Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
@@ -446,13 +446,14 @@ export async function newRecipe() {
 
 export async function renderFoods() {
   const dbFoods = (await db.getAll('foods')).filter((f) => !f.deleted).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
-  const own = dbFoods.filter((f) => f.ext !== 'nd');
+  const own = dbFoods.filter((f) => !f.ext);
   const nd = dbFoods.filter((f) => f.ext === 'nd');
+  const rohlik = dbFoods.filter((f) => f.ext === 'rohlik');
   const list = h('div', {});
   const search = h('input', { type: 'search', placeholder: 'Hľadať…', 'aria-label': 'Hľadať potravinu' });
   let tab = hashParams().get('tab') || (own.length && !nd.length ? 'moje' : 'nd');
   const tabs = h('div', { class: 'seg' });
-  const TABS = [['moje', `Moje (${own.length})`], ['nd', `NutriDatabáze (${nd.length})`]];
+  const TABS = [['moje', `Moje (${own.length})`], ...(rohlik.length ? [['rohlik', `Rohlík (${rohlik.length})`]] : []), ['nd', `NutriDatabáze (${nd.length})`]];
   const drawTabs = () => tabs.replaceChildren(...TABS.map(([k, l]) =>
     h('button', { type: 'button', class: 'seg-btn' + (tab === k ? ' on' : ''), 'aria-pressed': tab === k ? 'true' : 'false', onclick: () => { tab = k; drawTabs(); draw(); } }, l)));
   const row = (f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
@@ -461,12 +462,13 @@ export async function renderFoods() {
     h('span', { class: 'edit-btn' }, '›'));
   const draw = () => {
     const s = norm(search.value.trim());
-    const src = tab === 'moje' ? own : nd;
+    const src = tab === 'moje' ? own : tab === 'rohlik' ? rohlik : nd;
     if (tab === 'nd' && !nd.length) { list.replaceChildren(ndImportCard()); return; }
     let items = src.filter((f) => !s || norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s));
     if (!items.length) { list.replaceChildren(h('p', { class: 'muted' }, tab === 'moje' && !own.length ? 'Zatiaľ žiadne vlastné potraviny.' : 'Nič sa nenašlo.')); return; }
     const total = items.length;
-    if (tab === 'nd' && !s) items = items.slice(0, 50);
+    if (tab !== 'moje' && !s) items = items.slice(0, 50);
+    if (tab === 'rohlik') { list.replaceChildren(...[...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null].filter(Boolean)); return; }
     if (tab === 'nd') { list.replaceChildren(...[...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null, ndImportCard(nd)].filter(Boolean)); return; }
     list.replaceChildren(...items.map(row));
   };
@@ -474,7 +476,7 @@ export async function renderFoods() {
   drawTabs(); draw();
   return h('div', {},
     h('section', { class: 'card' },
-      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu (zelenina, ovocie, mäso, prílohy) si načítaj českú NutriDatabázi.'),
+      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama alebo ich načítaš zo súboru (napr. z Rohlíka). Pre potraviny bez obalu (zelenina, ovocie, mäso, prílohy) si načítaj českú NutriDatabázi.'),
       h('div', { class: 'row' },
         h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
         h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)'),
@@ -493,6 +495,7 @@ async function importFoodsFile(ev) {
   try {
     const data = JSON.parse(await file.text());
     if (data?.format !== 'fitness-app-foods' || !Array.isArray(data.foods)) throw new Error('Toto nie je súbor s potravinami.');
+    const ext = data.store === 'rohlik' ? 'rohlik' : undefined;
     const ok = [], bad = [];
     for (const x of data.foods) {
       if (!x?.id || !String(x.name || '').trim() || typeof x.per100 !== 'object') continue;
@@ -505,7 +508,7 @@ async function importFoodsFile(ev) {
       const basis = x.basis === 'ml' ? 'ml' : 'g';
       const missing = NUTRIENTS.some((n) => !n.optional && per100[n.key] == null) || Object.values(per100).some(Number.isNaN);
       if (missing || validate(per100, basis).hard) { bad.push(x.name); continue; }
-      ok.push({ id: 'file-' + String(x.id).slice(0, 60), name: String(x.name).trim().slice(0, 120), brand: String(x.brand || '').trim(),
+      ok.push({ id: 'file-' + String(x.id).slice(0, 60), ext, name: String(x.name).trim().slice(0, 120), brand: String(x.brand || '').trim(),
         source: String(x.source || '').trim(), ean: x.ean ? String(x.ean).trim() : undefined, basis, per100, portions: [],
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     }
@@ -520,7 +523,7 @@ async function importFoodsFile(ev) {
       await db.put('foods', f);
     }
     toast('Potraviny načítané.');
-    location.hash = 'potraviny?tab=moje'; rerender();
+    location.hash = 'potraviny?tab=' + (ext || 'moje'); rerender();
   } catch (e) {
     toast(e instanceof SyntaxError ? 'Súbor sa nedá prečítať.' : e.message);
   }
