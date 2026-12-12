@@ -224,6 +224,7 @@ export function progressRow(g) {
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(pct, 100),
       'aria-label': `${g.label} ${pct} % – ${LEVEL_LABEL[lvl]}` },
       fill),
+    lvl === 'over' ? h('p', { class: 'small over-note' }, `Prekročené o ${pct - 100} %`) : null,
   );
 }
 
@@ -241,7 +242,7 @@ async function renderOverview() {
       h('h2', {}, 'Dnes – ' + fmtDate(today)),
       daily.map(progressRow),
       h('p', { class: 'small muted legend' },
-        h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), 'Energia nad 110 % = prekročené (oranžová).'),
+        h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené'),
     ),
     h('section', { class: 'card' },
       h('h2', {}, 'Tento týždeň'),

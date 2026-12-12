@@ -188,7 +188,8 @@ nav a.active { color: var(--accent); }
 .rule.inactive { opacity: .5; }
 
 /* Plnenie cieľov: ≥90 % zelená, 70–89 % oranžová, <70 % červená */
-:root { --good: #16a34a; --mid: #ea8a0c; --low: #dc2626; }
+:root { --good: #16a34a; --mid: #ea8a0c; --low: #dc2626; --over: #14532d; --over-text: #14532d; }
+@media (prefers-color-scheme: dark) { :root { --over: #166534; --over-text: #4ade80; } }
 .progress { padding: 8px 0; }
 .progress-head { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; margin-bottom: 4px; }
 .bar { height: 12px; border-radius: 999px; background: var(--border); overflow: hidden; }
@@ -201,5 +202,6 @@ nav a.active { color: var(--accent); }
 .progress.low strong { color: var(--low); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
 .legend { margin-top: 6px; }
-.progress.over .fill { background: var(--mid); }
-.progress.over strong { color: var(--mid); }
+.progress.over .fill, .dot.over { background: var(--over); }
+.progress.over strong, .over-note { color: var(--over-text); font-weight: 700; }
+.over-note { margin: 4px 0 0; }
