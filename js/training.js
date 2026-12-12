@@ -9,14 +9,17 @@ export const TYPES = {
   volno: { label: 'Voľno / regenerácia', color: 'volno' },
 };
 
-// Vybavenie: každá úroveň obsahuje aj cviky bez vybavenia; posilňovňa obsahuje všetko.
+// Miesto tréningu. Doma = cviky bez vybavenia, s gumami alebo jednoručkami;
+// posilňovňa = všetko. Konkrétne vybavenie si píšeš do poznámky.
 export const EQUIPMENT = {
-  bez: { label: 'Doma bez vybavenia', includes: ['bez'] },
-  gumy: { label: 'Gumy', includes: ['bez', 'gumy'] },
-  jednorucky: { label: 'Jednoručky', includes: ['bez', 'jednorucky'] },
-  domaVsetko: { label: 'Doma – gumy aj jednoručky', includes: ['bez', 'gumy', 'jednorucky'] },
-  posilnovna: { label: 'Posilňovňa', includes: ['bez', 'gumy', 'jednorucky', 'posilnovna'] },
+  doma: { label: 'Doma', includes: ['bez', 'gumy', 'jednorucky', 'doma'] },
+  posilnovna: { label: 'Posilňovňa', includes: ['bez', 'gumy', 'jednorucky', 'doma', 'posilnovna'] },
 };
+
+// Staršie záznamy (bez, gumy, jednoručky…) → doma.
+export function placeOf(key) {
+  return key === 'posilnovna' ? 'posilnovna' : 'doma';
+}
 
 export const GROUPS = {
   nohyPredne: 'Nohy – predná strana',
@@ -110,7 +113,7 @@ export async function exerciseById(id) {
 }
 
 export function fitsEquipment(ex, equipKey) {
-  const inc = EQUIPMENT[equipKey]?.includes || EQUIPMENT.posilnovna.includes;
+  const inc = EQUIPMENT[placeOf(equipKey)].includes;
   return ex.equip.some((e) => inc.includes(e));
 }
 

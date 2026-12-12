@@ -6,7 +6,7 @@ import { isoAddDays, weekStart, percent, level } from './goals.js';
 import {
   TYPES, EQUIPMENT, GROUPS, VOLUME_GROUPS, LIBRARY, LOAD_MODES,
   allExercises, exerciseById, fitsEquipment, groupsForType, suggestLoad, doneSets,
-  cardioEquivalentMin, lastPerformance, fmtSet,
+  cardioEquivalentMin, lastPerformance, fmtSet, placeOf,
 } from './training.js';
 
 // Riadok s pruhom plnenia – definovaný v app.js, sem sa odovzdá pri štarte.
@@ -87,7 +87,7 @@ function workoutListItem(w) {
   return h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
     h('div', { class: 'edit-row-text' },
       h('div', {}, typeBadge(w.type), ' ', h('strong', {}, w.title || TYPES[w.type]?.label), w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : null),
-      h('span', { class: 'small muted' }, [EQUIPMENT[w.equipment]?.label, workoutSummary(w)].filter(Boolean).join(' · ')),
+      h('span', { class: 'small muted' }, [EQUIPMENT[placeOf(w.equipment)].label, workoutSummary(w)].filter(Boolean).join(' · ')),
     ),
     h('span', { class: 'edit-btn' }, '›'),
   );
@@ -142,7 +142,7 @@ export async function renderDay() {
     templates.map((t) => h('option', { value: t.id }, `${t.name} (${TYPES[t.type]?.label || ''})`)));
   tpl.addEventListener('change', () => {
     const t = templates.find((x) => x.id === tpl.value);
-    if (t) { type.value = t.type; equipment.value = t.equipment || 'posilnovna'; }
+    if (t) { type.value = t.type; equipment.value = placeOf(t.equipment); }
   });
 
   const form = h('form', { class: 'card form', onsubmit: async (ev) => {
@@ -168,7 +168,7 @@ export async function renderDay() {
     h('h2', {}, 'Pridať tréning'),
     h('label', {}, 'Šablóna (napr. od trénera)', tpl),
     h('label', {}, 'Typ', type),
-    h('label', {}, 'Vybavenie', equipment),
+    h('label', {}, 'Kde', equipment),
     h('label', {}, 'Názov (nepovinné)', h('input', { name: 'title', placeholder: 'napr. Nohy + zadok' })),
     h('button', { class: 'btn', type: 'submit' }, 'Vytvoriť'),
   );
@@ -223,10 +223,10 @@ function headerCard(w, save) {
     h('label', {}, 'Dátum', h('input', { type: 'date', value: w.date, onchange: async (ev) => { if (ev.target.value) { w.date = ev.target.value; await save(); toast('Presunuté na ' + fmtDate(w.date)); } } })),
     h('div', { class: 'two' },
       h('label', {}, 'Typ', h('select', { onchange: change('type') }, Object.entries(TYPES).map(([k, t]) => h('option', { value: k, selected: k === w.type }, t.label)))),
-      h('label', {}, 'Vybavenie', h('select', { onchange: change('equipment') }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k, selected: k === w.equipment }, e.label)))),
+      h('label', {}, 'Kde', h('select', { onchange: change('equipment') }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k, selected: k === placeOf(w.equipment) }, e.label)))),
     ),
     h('label', {}, 'Názov', h('input', { value: w.title || '', onchange: change('title') })),
-    h('label', {}, 'Poznámka (napr. pokyny od trénera)', h('textarea', { rows: 2, onchange: change('note') }, w.note || '')),
+    h('label', {}, 'Poznámka (vybavenie, pokyny od trénera…)', h('textarea', { rows: 2, onchange: change('note') }, w.note || '')),
   );
 }
 
@@ -431,7 +431,7 @@ async function pickerCard(equipment, type, onPick) {
   return h('section', { class: 'card form' },
     h('h2', {}, 'Vyber cvik'),
     search,
-    h('label', { class: 'chk' }, allChk, ' Zobraziť všetky cviky (aj pre iné vybavenie)'),
+    h('label', { class: 'chk' }, allChk, ' Zobraziť všetky cviky (aj z posilňovne)'),
     list,
     h('div', { class: 'row' },
       h('a', { class: 'btn secondary small-btn', href: '#cvik-novy' }, '+ Vlastný cvik'),
@@ -447,7 +447,7 @@ export async function renderTemplates() {
     h('section', { class: 'card' },
       h('p', {}, 'Šablóna je tréning, ktorý opakuješ – napr. plán od trénera. Pri pridávaní tréningu ju vyberieš a cviky sa predvyplnia.'),
       h('button', { class: 'btn', onclick: async () => {
-        const t = { id: db.newId(), name: 'Nová šablóna', type: 'sila', equipment: 'posilnovna', note: '', items: [], createdAt: new Date().toISOString() };
+        const t = { id: db.newId(), name: 'Nová šablóna', type: 'sila', equipment: 'doma', note: '', items: [], createdAt: new Date().toISOString() };
         await db.put('templates', t); location.hash = 'sablona?' + encodeURIComponent(t.id);
       } }, '+ Nová šablóna'),
     ),
@@ -455,7 +455,7 @@ export async function renderTemplates() {
       list.length ? list.map((t) => h('a', { class: 'list-item edit-row', href: '#sablona?' + encodeURIComponent(t.id) },
         h('div', { class: 'edit-row-text' },
           h('div', {}, typeBadge(t.type), ' ', h('strong', {}, t.name)),
-          h('span', { class: 'small muted' }, `${EQUIPMENT[t.equipment]?.label || ''} · ${t.items.length} cvikov`)),
+          h('span', { class: 'small muted' }, `${EQUIPMENT[placeOf(t.equipment)].label} · ${t.items.length} cvikov`)),
         h('span', { class: 'edit-btn' }, 'Upraviť ›'))) : h('p', { class: 'muted' }, 'Zatiaľ nemáš žiadne šablóny. Môžeš ich vytvoriť tu alebo z hotového tréningu („Uložiť ako šablónu“).'),
     ),
   );
@@ -493,9 +493,9 @@ export async function renderTemplate() {
       h('label', {}, 'Názov', h('input', { value: t.name, onchange: ch('name') })),
       h('div', { class: 'two' },
         h('label', {}, 'Typ', h('select', { onchange: ch('type', true) }, Object.entries(TYPES).filter(([k]) => k !== 'volno').map(([k, x]) => h('option', { value: k, selected: k === t.type }, x.label)))),
-        h('label', {}, 'Vybavenie', h('select', { onchange: ch('equipment', true) }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k, selected: k === t.equipment }, e.label)))),
+        h('label', {}, 'Kde', h('select', { onchange: ch('equipment', true) }, Object.entries(EQUIPMENT).map(([k, e]) => h('option', { value: k, selected: k === placeOf(t.equipment) }, e.label)))),
       ),
-      h('label', {}, 'Poznámka / pokyny od trénera', h('textarea', { rows: 3, onchange: ch('note') }, t.note || '')),
+      h('label', {}, 'Poznámka (vybavenie, pokyny od trénera…)', h('textarea', { rows: 3, onchange: ch('note') }, t.note || '')),
     ),
     h('section', { class: 'card form' },
       h('h2', {}, 'Cviky'),
@@ -530,13 +530,14 @@ export async function renderExercises() {
       h('h2', {}, GROUPS[g]),
       byGroup[g].map((e) => h('a', { class: 'list-item edit-row', href: '#cvik?' + encodeURIComponent(e.id) },
         h('div', { class: 'edit-row-text' }, h('span', {}, e.name, e.builtin ? '' : ' (vlastný)'),
-          h('span', { class: 'small muted' }, e.equip.map((k) => EQUIP_TAG[k]).join(', ') + (count[e.id] ? ` · ${count[e.id]}× cvičené` : ''))),
+          h('span', { class: 'small muted' }, placeTags(e.equip) + (count[e.id] ? ` · ${count[e.id]}× cvičené` : ''))),
         h('span', { class: 'edit-btn' }, '›'))),
     )),
   );
 }
 
-const EQUIP_TAG = { bez: 'bez vybavenia', gumy: 'gumy', jednorucky: 'jednoručky', posilnovna: 'posilňovňa' };
+const EQUIP_TAG = { doma: 'doma', posilnovna: 'posilňovňa' };
+const placeTags = (equip) => [...new Set(equip.map((k) => (k === 'posilnovna' ? 'posilňovňa' : 'doma')))].join(', ');
 
 export async function renderExercise() {
   const id = hashArg();
@@ -553,7 +554,7 @@ export async function renderExercise() {
   return h('div', {},
     h('section', { class: 'card' },
       h('h2', {}, ex.name),
-      h('p', { class: 'small muted' }, `${GROUPS[ex.group]} · ${ex.equip.map((k) => EQUIP_TAG[k]).join(', ')}`),
+      h('p', { class: 'small muted' }, `${GROUPS[ex.group]} · ${placeTags(ex.equip)}`),
       ex.group === 'panvove' ? h('p', { class: 'small' }, 'Správnu techniku si over s fyzioterapeutom.') : null,
       ex.builtin ? null : h('a', { class: 'btn secondary small-btn', href: '#cvik-novy?' + encodeURIComponent(ex.id) }, 'Upraviť cvik'),
     ),
@@ -570,7 +571,7 @@ export async function renderExercise() {
 
 export async function renderExerciseForm() {
   const id = hashArg();
-  const ex = (id && (await db.get('exercises', id))) || { id: 'vlastny-' + db.newId(), equip: ['bez'], group: 'nohyPredne', mode: 'reps' };
+  const ex = (id && (await db.get('exercises', id))) || { id: 'vlastny-' + db.newId(), equip: ['doma'], group: 'nohyPredne', mode: 'reps' };
   const isNew = !id;
   const form = h('form', { class: 'card form', onsubmit: async (ev) => {
     ev.preventDefault();
@@ -578,7 +579,7 @@ export async function renderExerciseForm() {
     const name = String(f.get('name')).trim();
     const equip = f.getAll('equip');
     if (!name) return toast('Zadaj názov.');
-    if (!equip.length) return toast('Vyber aspoň jedno vybavenie.');
+    if (!equip.length) return toast('Vyber doma, posilňovňa alebo oboje.');
     Object.assign(ex, { name, group: f.get('group'), mode: f.get('mode'), equip, builtin: false, updatedAt: new Date().toISOString() });
     await db.put('exercises', ex);
     toast('Cvik uložený.');
@@ -591,8 +592,8 @@ export async function renderExerciseForm() {
       h('option', { value: 'reps', selected: ex.mode === 'reps' }, 'Opakovania a kg'),
       h('option', { value: 'hold', selected: ex.mode === 'hold' }, 'Výdrž v sekundách'),
       h('option', { value: 'cardio', selected: ex.mode === 'cardio' }, 'Kardio (minúty)'))),
-    h('fieldset', {}, h('legend', {}, 'Vybavenie'),
-      Object.entries(EQUIP_TAG).map(([k, l]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', name: 'equip', value: k, checked: ex.equip.includes(k) }), ' ', l))),
+    h('fieldset', {}, h('legend', {}, 'Kde sa dá cvičiť'),
+      Object.entries(EQUIP_TAG).map(([k, l]) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', name: 'equip', value: k, checked: ex.equip.some((x) => placeOf(x) === k) }), ' ', l))),
     h('div', { class: 'row' },
       h('button', { class: 'btn', type: 'submit' }, 'Uložiť'),
       !isNew ? h('button', { class: 'btn danger', type: 'button', onclick: async () => {
