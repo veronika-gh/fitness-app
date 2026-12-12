@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, hashParams, plural, norm } from './ui.js';
 import { getParams } from './params.js';
 import { dailyGoals, isoAddDays } from './goals.js';
+import { BASE_FOODS } from './basefoods.js';
 
 let progressRow = () => null;
 export function setNutritionProgressRow(fn) { progressRow = fn; }
@@ -49,15 +50,27 @@ export function sumEntries(rows) {
   return out;
 }
 
+// Vstavané potraviny (USDA) + vlastné z IndexedDB.
+const BASE = BASE_FOODS.map((b) => ({ ...b, basis: 'g', portions: [], builtin: true }));
+const BASE_BY_ID = Object.fromEntries(BASE.map((b) => [b.id, b]));
+async function getFood(id) {
+  return BASE_BY_ID[id] || (await db.get('foods', id)) || null;
+}
+async function allFoodsRaw() {
+  return [...BASE, ...(await db.getAll('foods'))];
+}
+export const usdaUrl = (f) => `https://fdc.nal.usda.gov/food-details/${f.fdcId}/nutrients`;
+
 const unitOf = (f) => (f?.basis === 'ml' ? 'ml' : 'g');
 const r0 = (v) => fmtNum(v, 0);
 const r1 = (v) => fmtNum(v, 1);
 
 async function foods() {
-  return (await db.getAll('foods')).filter((f) => !f.deleted && !(f.recipe && !(f.recipe.items || []).length));
+  const own = (await db.getAll('foods')).filter((f) => !f.deleted && !(f.recipe && !(f.recipe.items || []).length));
+  return [...own, ...BASE];
 }
 
-const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : null);
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.builtin ? h('span', { class: 'rtag usda' }, 'tabuľka') : null);
 
 // ---------- Recepty (uvarené jedlá) ----------
 // Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
@@ -78,7 +91,7 @@ export function computeRecipe(recipe, foodsById) {
 }
 
 async function saveRecipe(f) {
-  const byId = Object.fromEntries((await db.getAll('foods')).map((x) => [x.id, x]));
+  const byId = Object.fromEntries((await allFoodsRaw()).map((x) => [x.id, x]));
   const c = computeRecipe(f.recipe, byId);
   f.per100 = c.per100;
   f.basis = 'g';
@@ -105,8 +118,8 @@ export async function renderRecipe() {
     await saveRecipe(f);
     history.replaceState(null, '', '#recept?id=' + encodeURIComponent(f.id));
   }
-  const all = (await db.getAll('foods')).filter((x) => !x.deleted && x.id !== f.id && !x.recipe);
-  const byId = Object.fromEntries((await db.getAll('foods')).map((x) => [x.id, x]));
+  const all = (await allFoodsRaw()).filter((x) => !x.deleted && x.id !== f.id && !x.recipe);
+  const byId = Object.fromEntries((await allFoodsRaw()).map((x) => [x.id, x]));
   const c = computeRecipe(f.recipe, byId);
   const save = async (re = true) => { await saveRecipe(f); if (re) rerender(); };
 
@@ -284,7 +297,7 @@ export async function renderNutrition() {
           if (!confirm(`Vložiť ${items.length} ${plural(items.length, 'položku', 'položky', 'položiek')} z „${p.name}“ do ${fmtDate(date)}? Potom ich môžeš upraviť podľa toho, čo si naozaj zjedla.`)) return;
           let n = 0;
           for (const it of items) {
-            const f = await db.get('foods', it.foodId);
+            const f = await getFood(it.foodId);
             if (!f || f.deleted) continue;
             await db.put('foodLog', entryFrom(f, it.grams, { id: db.newId(), date, meal: it.meal, createdAt: new Date().toISOString() }));
             n++;
@@ -319,7 +332,7 @@ export async function renderAddFood() {
     const list = h('div', { class: 'pick-list' });
     const draw = () => {
       const s = norm(search.value.trim());
-      let items = s ? all.filter((f) => norm(f.name + ' ' + (f.brand || '')).includes(s))
+      let items = s ? all.filter((f) => norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s))
         : [...recent.map((id) => byId[id]).filter(Boolean), ...all.filter((f) => !recent.includes(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'sk'))];
       list.replaceChildren(...(items.length ? items.map((f) => h('button', { type: 'button', class: 'pick-item', onclick: () => { chosen = f; drawAmount(); } },
         h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
@@ -395,7 +408,7 @@ export async function renderAddFood() {
 export async function renderEntry() {
   const e = await db.get('foodLog', hashParams().get('id'));
   if (!e) return h('section', { class: 'card' }, h('p', {}, 'Záznam sa nenašiel.'));
-  const f = e.foodId ? await db.get('foods', e.foodId) : null;
+  const f = e.foodId ? await getFood(e.foodId) : null;
   const u = e.unit || 'g';
   const form = h('form', { class: 'card form', onsubmit: async (ev) => {
     ev.preventDefault();
@@ -423,7 +436,7 @@ export async function renderEntry() {
         await db.del('foodLog', e.id); toast('Zmazané.'); location.hash = 'vyziva?date=' + e.date;
       } }, 'Zmazať'),
     ),
-    f && !f.deleted ? h('a', { class: 'small', href: '#potravina?id=' + encodeURIComponent(f.id) }, 'Upraviť potravinu') : null,
+    f && !f.deleted ? h('a', { class: 'small', href: '#potravina?id=' + encodeURIComponent(f.id) }, f.builtin ? 'Zobraziť potravinu' : 'Upraviť potravinu') : null,
   );
   return form;
 }
@@ -436,27 +449,60 @@ export async function newRecipe() {
 }
 
 export async function renderFoods() {
-  const all = (await db.getAll('foods')).filter((f) => !f.deleted).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
+  const own = (await db.getAll('foods')).filter((f) => !f.deleted).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
   const list = h('div', {});
   const search = h('input', { type: 'search', placeholder: 'Hľadať…', 'aria-label': 'Hľadať potravinu' });
+  let tab = own.length ? 'moje' : 'tabulka';
+  const tabs = h('div', { class: 'seg' });
+  const drawTabs = () => tabs.replaceChildren(...[['moje', `Moje (${own.length})`], ['tabulka', `Tabuľka (${BASE.length})`]].map(([k, l]) =>
+    h('button', { type: 'button', class: 'seg-btn' + (tab === k ? ' on' : ''), 'aria-pressed': tab === k ? 'true' : 'false', onclick: () => { tab = k; drawTabs(); draw(); } }, l)));
+  const row = (f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
+    h('div', { class: 'edit-row-text' }, h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
+      h('span', { class: 'small muted' }, `na 100 ${unitOf(f)}: ${r0(f.per100.kcal)} kcal · B ${r1(f.per100.protein)} · S ${r1(f.per100.carbs)} · T ${r1(f.per100.fat)}`)),
+    h('span', { class: 'edit-btn' }, '›'));
   const draw = () => {
     const s = norm(search.value.trim());
-    const items = all.filter((f) => !s || norm(f.name + ' ' + (f.brand || '')).includes(s));
-    list.replaceChildren(...(items.length ? items.map((f) => h('a', { class: 'list-item edit-row', href: (f.recipe ? '#recept?id=' : '#potravina?id=') + encodeURIComponent(f.id) },
-      h('div', { class: 'edit-row-text' }, h('span', {}, f.name, f.brand ? h('span', { class: 'muted' }, ` · ${f.brand}`) : null, ' ', recipeTag(f)),
-        h('span', { class: 'small muted' }, `na 100 ${unitOf(f)}: ${r0(f.per100.kcal)} kcal · B ${r1(f.per100.protein)} · S ${r1(f.per100.carbs)} · T ${r1(f.per100.fat)}`)),
-      h('span', { class: 'edit-btn' }, '›'))) : [h('p', { class: 'muted' }, all.length ? 'Nič sa nenašlo.' : 'Zatiaľ žiadne. Pridaj prvú potravinu z obalu.')]));
+    const src = tab === 'moje' ? own : BASE;
+    const items = src.filter((f) => !s || norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s));
+    if (!items.length) { list.replaceChildren(h('p', { class: 'muted' }, tab === 'moje' && !own.length ? 'Zatiaľ žiadne vlastné potraviny.' : 'Nič sa nenašlo.')); return; }
+    if (tab === 'tabulka') {
+      const groups = {};
+      for (const f of items) (groups[f.cat] ||= []).push(f);
+      list.replaceChildren(...Object.entries(groups).flatMap(([c, fs]) => [h('h3', { class: 'cat-h' }, c), ...fs.map(row)]));
+    } else list.replaceChildren(...items.map(row));
   };
   search.addEventListener('input', draw);
-  draw();
+  drawTabs(); draw();
   return h('div', {},
     h('section', { class: 'card' },
-      h('p', { class: 'small muted' }, 'Appka nemá vlastnú databázu potravín. Hodnoty prepisuješ z obalu (výživové údaje na 100 g alebo 100 ml) a appka si ich pamätá.'),
+      h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu (zelenina, ovocie, mäso, prílohy) je tu tabuľka 100 základných potravín z databázy USDA.'),
       h('div', { class: 'row' },
         h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
         h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)')),
     ),
-    h('section', { class: 'card form' }, search, list),
+    h('section', { class: 'card form' }, tabs, search, list),
+  );
+}
+
+function renderBaseFood(f) {
+  return h('div', {},
+    h('section', { class: 'card' },
+      h('h2', {}, f.name), h('span', { class: 'rtag usda' }, 'tabuľka'), ' ', h('span', { class: 'small muted' }, f.cat),
+      h('h3', {}, 'Na 100 g'),
+      h('div', { class: 'nut-grid' }, NUTRIENTS.filter((n) => f.per100[n.key] != null).map((n) =>
+        h('div', {}, h('span', { class: 'small muted' }, n.label.replace('– z toho ', '')), h('strong', {}, `${fmtNum(f.per100[n.key], n.digits)} ${n.unit}`)))),
+      h('p', { class: 'small' }, 'Zdroj: USDA FoodData Central, SR Legacy – „', f.usda, '“ (FDC ID ', h('a', { href: usdaUrl(f), target: '_blank', rel: 'noopener' }, String(f.fdcId)), ').'),
+      h('p', { class: 'small muted' }, 'Sacharidy sú prepočítané na EÚ spôsob (bez vlákniny), soľ zo sodíka × 2,5. Hodnoty sú priemerné, konkrétna potravina sa môže líšiť.'),
+    ),
+    h('section', { class: 'card' }, h('div', { class: 'row' },
+      h('a', { class: 'btn', href: '#jedlo?food=' + encodeURIComponent(f.id) + '&date=' + todayISO() }, 'Zapísať, že som jedla'),
+      h('button', { class: 'btn secondary', onclick: async () => {
+        const copy = { id: db.newId(), name: f.name, brand: '', basis: 'g', per100: { ...f.per100 }, portions: [],
+          source: `USDA FoodData Central, FDC ID ${f.fdcId}`, createdAt: new Date().toISOString() };
+        await db.put('foods', copy); toast('Skopírované do Mojich potravín – môžeš pridať porcie alebo upraviť hodnoty.');
+        location.hash = 'potravina?id=' + encodeURIComponent(copy.id);
+      } }, 'Kopírovať do mojich (napr. pridať porcie)'),
+    )),
   );
 }
 
@@ -464,6 +510,7 @@ export async function renderFoodForm() {
   const q = hashParams();
   const id = q.get('id');
   const back = q.get('back');
+  if (id && BASE_BY_ID[id]) return renderBaseFood(BASE_BY_ID[id]);
   const f = (id && (await db.get('foods', id))) || { id: db.newId(), per100: {}, basis: 'g', portions: [] };
   if (f.recipe) { location.replace('#recept?id=' + encodeURIComponent(f.id)); return h('div'); }
   const isNew = !id;
@@ -495,7 +542,7 @@ export async function renderFoodForm() {
     if (problems.hard) return toast(problems.hard);
     if (problems.soft && !confirm(problems.soft + '\n\nUložiť aj tak?')) return;
     const cleanPortions = portions.filter((p) => p.name?.trim() && p.grams > 0 && p.grams <= 5000).map((p) => ({ name: p.name.trim(), grams: p.grams }));
-    Object.assign(f, { name, brand: String(fd.get('brand')).trim(), basis: fd.get('basis'), per100, portions: cleanPortions,
+    Object.assign(f, { name, brand: String(fd.get('brand')).trim(), source: String(fd.get('source') || '').trim(), basis: fd.get('basis'), per100, portions: cleanPortions,
       updatedAt: new Date().toISOString(), createdAt: f.createdAt || new Date().toISOString() });
     await db.put('foods', f);
     await recomputeRecipesUsing(f.id);
@@ -509,6 +556,7 @@ export async function renderFoodForm() {
     h('h2', {}, isNew ? 'Nová potravina' : 'Upraviť potravinu'),
     h('label', {}, 'Názov *', h('input', { name: 'name', required: true, value: f.name || '' })),
     h('label', {}, 'Značka / obchod (nepovinné)', h('input', { name: 'brand', value: f.brand || '' })),
+    h('label', {}, 'Zdroj hodnôt (nepovinné)', h('input', { name: 'source', value: f.source || '', placeholder: 'napr. obal, nutridatabaze.cz' })),
     h('label', {}, 'Hodnoty na obale sú na', h('select', { name: 'basis' },
       h('option', { value: 'g', selected: f.basis !== 'ml' }, '100 g'),
       h('option', { value: 'ml', selected: f.basis === 'ml' }, '100 ml'))),
@@ -541,7 +589,7 @@ export async function renderFoodForm() {
 
 function validate(p, basis) {
   if (p.satFat != null && p.satFat > p.fat + 0.05) return { hard: 'Nasýtené mastné kyseliny nemôžu byť viac ako tuky.' };
-  if (p.sugars != null && p.sugars > p.carbs + 0.05) return { hard: 'Cukry nemôžu byť viac ako sacharidy.' };
+  if (p.sugars != null && p.sugars > p.carbs + 0.5) return { hard: 'Cukry nemôžu byť viac ako sacharidy.' };
   const mass = (p.fat || 0) + (p.carbs || 0) + (p.protein || 0) + (p.fiber || 0) + (p.salt || 0);
   if (basis !== 'ml' && mass > 101) return { hard: `Tuky + sacharidy + bielkoviny + vláknina + soľ = ${r1(mass)} g na 100 g – to nie je možné. Skontroluj preklep.` };
   const calc = kcalFromMacros(p);
@@ -554,7 +602,7 @@ function validate(p, basis) {
 // ---------- Jedálničky ----------
 export async function renderMealPlans() {
   const list = (await db.getAll('mealPlan')).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
-  const all = Object.fromEntries((await db.getAll('foods')).map((f) => [f.id, f]));
+  const all = Object.fromEntries((await allFoodsRaw()).map((f) => [f.id, f]));
   const kcalOf = (p) => MEALS.reduce((a, [m]) => a + (p.meals?.[m] || []).reduce((b, it) => b + ((all[it.foodId]?.per100.kcal || 0) * it.grams) / 100, 0), 0);
   return h('div', {},
     h('section', { class: 'card' },
@@ -576,7 +624,7 @@ export async function renderMealPlan() {
   const p = await db.get('mealPlan', hashParams().get('id'));
   if (!p) return h('section', { class: 'card' }, h('p', {}, 'Jedálniček sa nenašiel.'));
   p.meals ||= {};
-  const all = Object.fromEntries((await db.getAll('foods')).map((f) => [f.id, f]));
+  const all = Object.fromEntries((await allFoodsRaw()).map((f) => [f.id, f]));
   const save = async () => { p.updatedAt = new Date().toISOString(); await db.put('mealPlan', p); };
   const rows = MEALS.flatMap(([m]) => (p.meals[m] || []).map((it) => {
     const f = all[it.foodId];
