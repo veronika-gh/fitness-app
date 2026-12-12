@@ -2,13 +2,8 @@
 // Spracúva sa celý v prehliadači po častiach (súbor môže mať stovky MB), nikam sa neposiela.
 // Prijíma export.zip alebo rozbalený export.xml.
 
-// Sledované typy → kľúč v appke.
-const QTY = {
-  HKQuantityTypeIdentifierStepCount: 'steps',             // súčet za deň
-  HKQuantityTypeIdentifierRestingHeartRate: 'restingHR',  // priemer za deň
-  HKQuantityTypeIdentifierHeartRateVariabilitySDNN: 'hrv', // priemer za deň
-  HKQuantityTypeIdentifierBodyMass: 'weightKg',           // posledná za deň
-};
+// Načítava sa iba spánok (ostatné typy sa preskočia).
+const QTY = {};
 const SLEEP = 'HKCategoryTypeIdentifierSleepAnalysis';
 const ASLEEP = /HKCategoryValueSleepAnalysisAsleep/; // Unspecified/Core/Deep/REM (nie InBed, nie Awake)
 

@@ -1,64 +1,13 @@
-// Zdravie: spánok a údaje importované z Apple Zdravia, zdravotný súhrn. Nič sa tu ručne nevypĺňa.
+// Údaje zo Zdravia: import exportu z Apple Zdravia (spánok sa použije pri tréningu) a zdravotný súhrn.
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, lineChart, rerender, hashParams, plural } from './ui.js';
-import { isoAddDays, sleepFor } from './goals.js';
+import { h, toast, fmtDate, rerender, plural } from './ui.js';
 import { parseHealthExport } from './healthimport.js';
 
-const HEALTH_FIELDS = [
-  { key: 'steps', label: 'Kroky', unit: '', digits: 0 },
-  { key: 'restingHR', label: 'Pokojový pulz', unit: 'bpm', digits: 0 },
-  { key: 'hrv', label: 'HRV (SDNN)', unit: 'ms', digits: 0 },
-  { key: 'weightKg', label: 'Váha zo Zdravia', unit: 'kg', digits: 1 },
-];
 const getPrefs = async () => (await db.get('settings', 'healthPrefs'))?.value || {};
 const setPrefs = async (v) => db.put('settings', { id: 'healthPrefs', value: v });
 
 export async function renderHealth() {
-  const q = hashParams();
-  const date = q.get('date') || todayISO();
-  const hr = await db.get('health', date);
-  const sleep = await sleepFor(date);
-
-  const nav = h('div', { class: 'row day-nav' },
-    h('a', { class: 'btn secondary small-btn', href: '#zdravie?date=' + isoAddDays(date, -1), 'aria-label': 'Predchádzajúci deň' }, '‹'),
-    h('strong', {}, date === todayISO() ? 'Dnes' : fmtDate(date)),
-    date < todayISO() ? h('a', { class: 'btn secondary small-btn', href: '#zdravie?date=' + isoAddDays(date, 1), 'aria-label': 'Nasledujúci deň' }, '›') : h('span', {}),
-  );
-  const fields = HEALTH_FIELDS.filter((f) => hr?.[f.key] != null);
-
-  return h('div', {},
-    h('section', { class: 'card' }, nav,
-      sleep || fields.length ? h('div', { class: 'nut-grid' },
-        sleep ? h('div', {}, h('span', { class: 'small muted' }, 'Spánok minulú noc'),
-          h('strong', {}, `${fmtNum(sleep.h, 1)} h`), h('span', { class: 'small muted' }, sleep.from === 'journal' ? 'zadané pri tréningu' : sleep.src)) : null,
-        fields.map((f) => h('div', {}, h('span', { class: 'small muted' }, f.label), h('strong', {}, `${fmtNum(hr[f.key], f.digits)} ${f.unit}`))),
-      ) : h('p', { class: 'muted' }, 'Za tento deň nie sú údaje. Načítaj export zo Zdravia nižšie.'),
-    ),
-    await trendsCard(date),
-    await importCard(),
-    await summaryCard(),
-  );
-}
-
-
-async function trendsCard(date) {
-  const from = isoAddDays(date, -29);
-  const health = await db.byDateRange('health', from, date);
-  const sleepPts = [];
-  for (let d = from; d <= date; d = isoAddDays(d, 1)) {
-    const s = await sleepFor(d);
-    if (s) sleepPts.push({ date: d, value: s.h });
-  }
-  const charts = [
-    ['Spánok', sleepPts, { label: 'Spánok', unit: 'h', digits: 1 }],
-    ...HEALTH_FIELDS.filter((f) => f.key !== 'weightKg').map((f) => [f.label + (f.unit ? ` (${f.unit})` : ''),
-      health.filter((x) => x[f.key] != null).map((x) => ({ date: x.date, value: x[f.key] })), { label: f.label, unit: f.unit, digits: f.digits }]),
-  ].filter(([, pts]) => pts.length >= 2);
-  if (!charts.length) return null;
-  return h('section', { class: 'card' },
-    h('h2', {}, 'Posledných 30 dní'),
-    charts.map(([t, pts, m]) => [h('h3', {}, t), lineChart(pts, m)]),
-  );
+  return h('div', {}, await importCard(), await summaryCard());
 }
 
 async function importCard() {
@@ -72,7 +21,7 @@ async function importCard() {
     try {
       const res = await parseHealthExport(file, (p) => { progress.value = p; });
       const dates = Object.keys(res.days);
-      if (!dates.length) { toast('V exporte sa nenašli údaje o spánku, krokoch ani pulze.'); return; }
+      if (!dates.length) { toast('V exporte sa nenašli údaje o spánku.'); return; }
       for (const d of dates) {
         const old = (await db.get('health', d)) || { id: d, date: d };
         await db.put('health', { ...old, ...res.days[d], id: d, date: d, importedAt: new Date().toISOString() });
@@ -98,7 +47,7 @@ async function importCard() {
         h('li', {}, 'Otvor appku Zdravie → vpravo hore tvoja ikona → „Exportovať všetky zdravotné údaje“.'),
         h('li', {}, 'Počkaj, kým sa export pripraví, a zvoľ „Uložiť do Súborov“.'),
         h('li', {}, 'Tu ťukni „Načítať export“ a vyber súbor export.zip.')),
-      h('p', { class: 'small muted' }, 'Bez registrácie a bez internetu – súbor sa spracuje v telefóne. Načítajú sa len: spánok, kroky, pokojový pulz, HRV a váha. Ak Bevel zapisuje spánok do Zdravia, objaví sa nižšie ako zdroj spánku. Opakovaný import prepíše len dni, ktoré sú v novom súbore.')),
+      h('p', { class: 'small muted' }, 'Bez registrácie a bez internetu – súbor sa spracuje v telefóne. Použije sa spánok – uvidíš ho pri tréningu v „Ako sa dnes cítiš?“ a v cieľoch na Prehľade. Ak Bevel zapisuje spánok do Zdravia, objaví sa nižšie ako zdroj spánku. Opakovaný import prepíše len dni, ktoré sú v novom súbore.')),
     sources.length > 1 ? h('label', {}, 'Zdroj spánku',
       h('select', { onchange: async (ev) => { await setPrefs({ ...prefs, sleepSource: ev.target.value }); toast('Uložené.'); rerender(); } },
         sources.map((s) => h('option', { value: s, selected: s === prefs.sleepSource }, `${s} (${meta.sleepSources[s]} ${plural(meta.sleepSources[s], 'noc', 'noci', 'nocí')})`)))) : null,
