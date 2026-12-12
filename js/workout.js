@@ -16,6 +16,39 @@ export function setProgressRow(fn) { progressRow = fn; }
 const MONTHS = ['január', 'február', 'marec', 'apríl', 'máj', 'jún', 'júl', 'august', 'september', 'október', 'november', 'december'];
 const DOW = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
 
+// Značky typov tréningu v kalendári (vlastné SVG, bez externých ikon).
+// Hotovo = plná značka, naplánované = len obrys.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function starPoints(cx, cy, R, r) {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rad = i % 2 ? r : R;
+    pts.push(`${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+const ICON_SHAPES = {
+  // flexnutý biceps
+  sila: [['path', { d: 'M2 13.5C5 13.5 5.8 9 10 9c2.8 0 4 1.6 4.8 3.2V7.4c-.9-.5-1.4-1.6-.6-2.7 1-1.4 3.6-2.2 5.3-1.2 1.2.7 1.4 2.3.7 3.4l.3 9.4c.1 2.8-2 4.7-4.8 4.7H2z' }]],
+  kardio: [['path', { d: 'M12 20.5c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.5 5.1 4.5 7.7 4.5c1.7 0 3.2.9 4.3 2.3 1.1-1.4 2.6-2.3 4.3-2.3 2.6 0 4.7 2 4.7 4.8 0 3.8-3.4 6.8-8.2 10.9-.2.2-.5.3-.8.3z' }]],
+  panvove: [['polygon', { points: starPoints(12, 12.6, 9.5, 4) }]],
+  volno: [['path', { d: 'M6 6l12 12M18 6L6 18', class: 'stroke-only' }]],
+  ine: [['circle', { cx: 12, cy: 12, r: 6 }]],
+};
+export function typeIcon(type, done = true) {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', `cicon t-${type}` + (done ? ' done' : ' planned'));
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of ICON_SHAPES[type] || ICON_SHAPES.ine) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.append(el);
+  }
+  return svg;
+}
+
 function typeBadge(type) {
   return h('span', { class: 'tbadge t-' + type }, TYPES[type]?.label || type);
 }
@@ -114,7 +147,7 @@ async function calendar(month) {
       href: '#den?' + d, 'aria-label': fmtDate(d) + (list.length ? ': ' + list.map((w) => TYPES[w.type]?.label).join(', ') : ''),
     },
       h('span', { class: 'cal-num' }, Number(d.slice(8))),
-      h('span', { class: 'cal-dots' }, list.slice(0, 4).map((w) => h('span', { class: `cdot t-${w.type}` + (w.done ? ' done' : '') }))),
+      h('span', { class: 'cal-dots' }, list.slice(0, 4).map((w) => typeIcon(w.type, w.done))),
     ));
   }
   return h('section', { class: 'card' },
@@ -124,9 +157,9 @@ async function calendar(month) {
       h('a', { class: 'cal-nav', href: '#cvicenie?' + mm(next), 'aria-label': 'Nasledujúci mesiac' }, '›'),
     ),
     h('div', { class: 'cal-grid' }, DOW.map((d) => h('span', { class: 'cal-dow' }, d)), cells),
-    h('p', { class: 'small muted cal-legend' },
-      Object.entries(TYPES).map(([k, t]) => [h('span', { class: `cdot t-${k} done` }), ' ', t.label.split(' ')[0], '  ']),
-      h('br'), 'Plná bodka = hotovo, krúžok = naplánované.'),
+    h('div', { class: 'small muted cal-legend' },
+      Object.entries(TYPES).map(([k, t]) => h('span', { class: 'leg-item' }, typeIcon(k, true), ' ', t.label.split(' ')[0].replace('/', ''))),
+      h('div', {}, 'Plná značka = hotovo, obrys = naplánované.')),
   );
 }
 

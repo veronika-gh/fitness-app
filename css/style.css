@@ -223,8 +223,8 @@ nav a.active { color: var(--accent); }
 .edit-btn { flex: none; color: var(--accent); font-weight: 600; font-size: 15px; }
 
 /* ---------- Cvičenie ---------- */
-:root { --t-sila: #0f766e; --t-kardio: #2563eb; --t-panvove: #c026d3; --t-ine: #ca8a04; --t-volno: #64748b; }
-@media (prefers-color-scheme: dark) { :root { --t-sila: #2dd4bf; --t-kardio: #60a5fa; --t-panvove: #e879f9; --t-ine: #facc15; --t-volno: #94a3b8; } }
+:root { --t-sila: #2563eb; --t-kardio: #dc2626; --t-panvove: #ec4899; --t-ine: #16a34a; --t-volno: #6b7280; }
+@media (prefers-color-scheme: dark) { :root { --t-sila: #60a5fa; --t-kardio: #f87171; --t-panvove: #f472b6; --t-ine: #4ade80; --t-volno: #9ca3af; } }
 .tbadge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; }
 .tbadge.t-sila { background: var(--t-sila); } .tbadge.t-kardio { background: var(--t-kardio); }
 .tbadge.t-panvove { background: var(--t-panvove); } .tbadge.t-ine { background: var(--t-ine); } .tbadge.t-volno { background: var(--t-volno); }
@@ -279,3 +279,15 @@ fieldset { border: 1px solid var(--border); border-radius: 10px; margin: 0 0 12p
 fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .form label.chk { display: inline-flex; }
 .list-item span.tbadge { display: inline-block; }
+
+/* Značky typov v kalendári */
+.cicon { width: 15px; height: 15px; flex: none; }
+.cicon.t-sila { color: var(--t-sila); } .cicon.t-kardio { color: var(--t-kardio); } .cicon.t-panvove { color: var(--t-panvove); }
+.cicon.t-ine { color: var(--t-ine); } .cicon.t-volno { color: var(--t-volno); }
+.cicon > * { fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round; }
+.cicon.planned > * { fill: none; stroke-width: 2; }
+.cicon .stroke-only { fill: none; stroke-width: 3; stroke-linecap: round; }
+.cicon.planned .stroke-only { stroke-width: 2; stroke-dasharray: 3 2.5; }
+.cal-dots { gap: 2px; }
+.leg-item { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; white-space: nowrap; }
+.leg-item .cicon { width: 14px; height: 14px; }
