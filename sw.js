@@ -1,5 +1,5 @@
 // Service worker: appka funguje offline. Pri každej zmene súborov zvýš VERSION.
-const VERSION = 'v34';
+const VERSION = 'v35';
 const CACHE = 'fitness-' + VERSION;
 const FILES = [
   './',

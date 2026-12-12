@@ -335,3 +335,5 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .supp-hist tbody th { text-align: left; font-weight: 400; color: var(--muted); }
 .supp-hist button { width: 36px; height: 36px; border-radius: 8px; font: inherit; cursor: pointer; border: 1.5px solid var(--border); background: var(--bg); color: var(--muted); }
 .supp-hist button.hist-on { background: var(--good); border-color: var(--good); color: #fff; font-weight: 700; }
+.slot-h { margin: 12px 0 2px; font-size: 14px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.supp-hist th.slot-col { color: var(--muted); font-size: 12px; text-transform: uppercase; border-bottom: 1px solid var(--border); }

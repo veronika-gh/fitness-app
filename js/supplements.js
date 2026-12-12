@@ -1,6 +1,6 @@
 // Vitamíny a doplnky: zoznam (čo a koľko) + denné odškrtávanie. Appka nič neodporúča.
-// Zoznam: settings 'supplements' = [{ id, name, dose, active }]
-// Odškrtnuté: journal[date].supps = { [id]: { name, dose, at } } (kópia názvu a dávky pre históriu)
+// Zoznam: settings 'supplements' = [{ id, name, dose, time: 'rano'|'vecer'|'oboje', active }]
+// Odškrtnuté: journal[date].supps = { ['id@rano'|'id@vecer']: { name, dose, slot, at } } (kópia pre históriu)
 import * as db from './db.js';
 import { h, toast, todayISO, fmtDate, rerender, hashArg } from './ui.js';
 import { isoAddDays } from './goals.js';
@@ -10,25 +10,37 @@ export async function getSupplements() {
 }
 const saveList = (list) => db.put('settings', { id: 'supplements', value: list });
 
-async function toggle(date, s) {
+export const SLOTS = { rano: 'Ráno', vecer: 'Večer' };
+const TIMES = { rano: 'Ráno', vecer: 'Večer', oboje: 'Ráno aj večer' };
+const slotsOf = (s) => (s.time === 'oboje' ? ['rano', 'vecer'] : [s.time === 'vecer' ? 'vecer' : 'rano']);
+const key = (s, slot) => `${s.id}@${slot}`;
+const isTaken = (t, s, slot) => !!(t[key(s, slot)] || (slot === 'rano' && t[s.id])); // t[s.id] = starší zápis bez času
+
+async function toggle(date, s, slot) {
   const j = (await db.get('journal', date)) || { id: date, date };
   j.supps ||= {};
-  if (j.supps[s.id]) delete j.supps[s.id];
-  else j.supps[s.id] = { name: s.name, dose: s.dose || '', at: new Date().toISOString() };
+  if (isTaken(j.supps, s, slot)) { delete j.supps[key(s, slot)]; if (slot === 'rano') delete j.supps[s.id]; }
+  else j.supps[key(s, slot)] = { name: s.name, dose: s.dose || '', slot, at: new Date().toISOString() };
   await db.put('journal', j);
 }
+const timeSelect = (val) => h('select', { name: 'time' }, Object.entries(TIMES).map(([k, l]) => h('option', { value: k, selected: k === (val || 'rano') }, l)));
 
 // Karta na Prehľad: dnešné odškrtávanie.
 export async function supplementsCard(date = todayISO()) {
   const list = (await getSupplements()).filter((s) => s.active !== false);
   if (!list.length) return null;
   const taken = (await db.get('journal', date))?.supps || {};
-  const n = list.filter((s) => taken[s.id]).length;
+  const groups = Object.keys(SLOTS).map((slot) => [slot, list.filter((s) => slotsOf(s).includes(slot))]).filter(([, l]) => l.length);
+  const all = groups.flatMap(([slot, l]) => l.map((s) => [slot, s]));
+  const n = all.filter(([slot, s]) => isTaken(taken, s, slot)).length;
   return h('section', { class: 'card' },
-    h('h3', {}, `Vitamíny dnes (${n}/${list.length})`),
-    list.map((s) => h('label', { class: 'check-row' + (taken[s.id] ? ' on' : '') },
-      h('input', { type: 'checkbox', checked: !!taken[s.id], onchange: async () => { await toggle(date, s); rerender(); } }),
-      h('span', {}, h('strong', {}, s.name), s.dose ? h('span', { class: 'muted' }, ' · ' + s.dose) : null))),
+    h('h3', {}, `Vitamíny dnes (${n}/${all.length})`),
+    groups.map(([slot, l]) => [
+      h('div', { class: 'slot-h' }, SLOTS[slot]),
+      l.map((s) => h('label', { class: 'check-row' + (isTaken(taken, s, slot) ? ' on' : '') },
+        h('input', { type: 'checkbox', checked: isTaken(taken, s, slot), onchange: async () => { await toggle(date, s, slot); rerender(); } }),
+        h('span', {}, h('strong', {}, s.name), s.dose ? h('span', { class: 'muted' }, ' · ' + s.dose) : null))),
+    ]),
     h('a', { class: 'small', href: '#vitaminy' }, 'Upraviť zoznam / história'),
   );
 }
@@ -45,16 +57,17 @@ export async function renderSupplements() {
     const fd = new FormData(ev.target);
     const name = String(fd.get('name')).trim();
     if (!name) return toast('Zadaj názov.');
-    list.push({ id: db.newId(), name, dose: String(fd.get('dose')).trim(), active: true });
+    list.push({ id: db.newId(), name, dose: String(fd.get('dose')).trim(), time: fd.get('time'), active: true });
     await saveList(list); toast('Pridané.'); rerender();
   } },
     h('label', {}, 'Názov', h('input', { name: 'name', placeholder: 'napr. Vitamín D' })),
     h('label', {}, 'Koľko (nepovinné)', h('input', { name: 'dose', placeholder: 'napr. 1 kapsula, 2000 IU' })),
+    h('label', {}, 'Kedy', timeSelect('rano')),
     h('button', { class: 'btn', type: 'submit' }, '+ Pridať'),
   );
 
   const row = (s, i) => h('div', { class: 'list-item edit-row' + (s.active === false ? ' muted' : '') },
-    h('div', { class: 'edit-row-text' }, h('strong', {}, s.name), h('span', { class: 'small muted' }, (s.dose || '') + (s.active === false ? ' · pozastavené' : ''))),
+    h('div', { class: 'edit-row-text' }, h('strong', {}, s.name), h('span', { class: 'small muted' }, [TIMES[s.time || 'rano'], s.dose].filter(Boolean).join(' · ') + (s.active === false ? ' · pozastavené' : ''))),
     h('div', { class: 'row' },
       h('a', { class: 'btn secondary small-btn', href: '#vitamin?' + encodeURIComponent(s.id) }, 'Upraviť'),
       h('button', { class: 'btn secondary small-btn', 'aria-label': 'Posunúť vyššie', disabled: i === 0, onclick: async () => {
@@ -62,14 +75,23 @@ export async function renderSupplements() {
       } }, '↑')),
   );
 
+  const cols = Object.keys(SLOTS).flatMap((slot) => list.filter((s) => slotsOf(s).includes(slot)).map((s) => [slot, s]));
   const history = list.length ? h('div', { class: 'supp-hist' },
     h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, ''), list.map((s) => h('th', { scope: 'col' }, s.name)))),
+      h('thead', {},
+        h('tr', {}, h('th', {}, ''), Object.keys(SLOTS).map((slot) => {
+          const n = cols.filter(([sl]) => sl === slot).length;
+          return n ? h('th', { scope: 'colgroup', colspan: n, class: 'slot-col' }, SLOTS[slot]) : null;
+        })),
+        h('tr', {}, h('th', {}, ''), cols.map(([, s]) => h('th', { scope: 'col' }, s.name)))),
       h('tbody', {}, days.map((d) => {
         const t = journals[d]?.supps || {};
         return h('tr', {}, h('th', { scope: 'row' }, d === today ? 'dnes' : fmtDate(d).replace(/ \d{4}$/, '')),
-          list.map((s) => h('td', {}, t[s.id] ? h('button', { class: 'hist-on', 'aria-label': `${s.name} ${fmtDate(d)} užité – zrušiť`, onclick: async () => { await toggle(d, s); rerender(); } }, '✓')
-            : h('button', { class: 'hist-off', 'aria-label': `${s.name} ${fmtDate(d)} – označiť ako užité`, onclick: async () => { await toggle(d, s); rerender(); } }, '·'))));
+          cols.map(([slot, s]) => {
+            const on = isTaken(t, s, slot);
+            return h('td', {}, h('button', { class: on ? 'hist-on' : 'hist-off', 'aria-label': `${s.name} ${SLOTS[slot].toLowerCase()} ${fmtDate(d)} ${on ? 'užité – zrušiť' : '– označiť ako užité'}`,
+              onclick: async () => { await toggle(d, s, slot); rerender(); } }, on ? '✓' : '·'));
+          }));
       })),
     ),
     h('p', { class: 'small muted' }, 'Ťuknutím doplníš alebo zrušíš aj spätne.'),
@@ -95,11 +117,12 @@ export async function renderSupplementForm() {
     const fd = new FormData(ev.target);
     const name = String(fd.get('name')).trim();
     if (!name) return toast('Zadaj názov.');
-    Object.assign(s, { name, dose: String(fd.get('dose')).trim(), active: fd.get('active') === 'on' });
+    Object.assign(s, { name, dose: String(fd.get('dose')).trim(), time: fd.get('time'), active: fd.get('active') === 'on' });
     await saveList(list); toast('Uložené.'); location.hash = 'vitaminy';
   } },
     h('label', {}, 'Názov', h('input', { name: 'name', value: s.name })),
     h('label', {}, 'Koľko', h('input', { name: 'dose', value: s.dose || '' })),
+    h('label', {}, 'Kedy', timeSelect(s.time)),
     h('label', { class: 'check-row' }, h('input', { type: 'checkbox', name: 'active', checked: s.active !== false }), h('span', {}, 'Užívam (vypni, ak si to dočasne prestala užívať)')),
     h('div', { class: 'row' },
       h('button', { class: 'btn', type: 'submit' }, 'Uložiť'),
