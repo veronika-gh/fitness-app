@@ -62,7 +62,7 @@ SEL = [  # (fdc_id, slovenský názov, kategória, očakávaný začiatok popisu
  ('171267','Mlieko polotučné 2 %','Vajcia a mliečne','Milk, reduced fat, fluid, 2% milkfat'),
  ('171284','Jogurt biely plnotučný','Vajcia a mliečne','Yogurt, plain, whole milk'),
  ('170894','Grécky jogurt bez tuku','Vajcia a mliečne','Yogurt, Greek, plain, nonfat'),
- ('172182','Tvaroh / cottage 2 %','Vajcia a mliečne','Cheese, cottage, lowfat, 2% milkfat'),
+ ('172182','Cottage (zrnitý syr) 2 %','Vajcia a mliečne','Cheese, cottage, lowfat, 2% milkfat'),
  ('170845','Mozzarella plnotučná','Vajcia a mliečne','Cheese, mozzarella, whole milk'),
  ('170848','Parmezán','Vajcia a mliečne','Cheese, parmesan, hard'),
  ('173430','Maslo nesolené','Tuky a orechy','Butter, without salt'),
