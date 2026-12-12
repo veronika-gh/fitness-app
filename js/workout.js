@@ -29,8 +29,8 @@ function starPoints(cx, cy, R, r) {
   return pts.join(' ');
 }
 const ICON_SHAPES = {
-  // flexnutý biceps
-  sila: [['path', { d: 'M2 13.5C5 13.5 5.8 9 10 9c2.8 0 4 1.6 4.8 3.2V7.4c-.9-.5-1.4-1.6-.6-2.7 1-1.4 3.6-2.2 5.3-1.2 1.2.7 1.4 2.3.7 3.4l.3 9.4c.1 2.8-2 4.7-4.8 4.7H2z' }]],
+  // činka (šikmo – v malej veľkosti najčitateľnejšia)
+  sila: [['path', { transform: 'rotate(-45 12 12)', d: 'M1.5 9.5h2V7a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v3.5h8V7a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v2.5h2v5h-2V17a1 1 0 0 1-1 1H17a1 1 0 0 1-1-1v-3.5H8V17a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1v-2.5h-2z' }]],
   kardio: [['path', { d: 'M12 20.5c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.5 5.1 4.5 7.7 4.5c1.7 0 3.2.9 4.3 2.3 1.1-1.4 2.6-2.3 4.3-2.3 2.6 0 4.7 2 4.7 4.8 0 3.8-3.4 6.8-8.2 10.9-.2.2-.5.3-.8.3z' }]],
   panvove: [['polygon', { points: starPoints(12, 12.6, 9.5, 4) }]],
   volno: [['path', { d: 'M6 6l12 12M18 6L6 18', class: 'stroke-only' }]],
