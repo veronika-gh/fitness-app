@@ -1,13 +1,9 @@
-// Etapa 4 – Zdravie: denník (energia, spánok, príznaky), import z Apple Zdravia, zdravotný súhrn.
+// Zdravie: spánok a údaje importované z Apple Zdravia, zdravotný súhrn. Nič sa tu ručne nevypĺňa.
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, parseNum, lineChart, rerender, hashParams, plural } from './ui.js';
+import { h, toast, todayISO, fmtDate, fmtNum, lineChart, rerender, hashParams, plural } from './ui.js';
 import { isoAddDays, sleepFor } from './goals.js';
 import { parseHealthExport } from './healthimport.js';
 
-export const SYMPTOMS = [
-  'Menštruácia', 'Kŕče', 'Bolesť hlavy', 'Nadúvanie', 'Únava', 'Nevoľnosť', 'Citlivé prsia',
-  'Bolesť chrbta', 'Zlé trávenie', 'Zlá nálada', 'Úzkosť', 'Akné',
-];
 const HEALTH_FIELDS = [
   { key: 'steps', label: 'Kroky', unit: '', digits: 0 },
   { key: 'restingHR', label: 'Pokojový pulz', unit: 'bpm', digits: 0 },
@@ -20,77 +16,33 @@ const setPrefs = async (v) => db.put('settings', { id: 'healthPrefs', value: v }
 export async function renderHealth() {
   const q = hashParams();
   const date = q.get('date') || todayISO();
-  const j = (await db.get('journal', date)) || { id: date, date };
   const hr = await db.get('health', date);
-  const save = async () => { j.updatedAt = new Date().toISOString(); await db.put('journal', j); };
+  const sleep = await sleepFor(date);
 
   const nav = h('div', { class: 'row day-nav' },
     h('a', { class: 'btn secondary small-btn', href: '#zdravie?date=' + isoAddDays(date, -1), 'aria-label': 'Predchádzajúci deň' }, '‹'),
     h('strong', {}, date === todayISO() ? 'Dnes' : fmtDate(date)),
     date < todayISO() ? h('a', { class: 'btn secondary small-btn', href: '#zdravie?date=' + isoAddDays(date, 1), 'aria-label': 'Nasledujúci deň' }, '›') : h('span', {}),
   );
-
-  const scale = (key, label, lo, hi) => h('div', { class: 'scale' },
-    h('div', { class: 'scale-label' }, label),
-    h('div', { class: 'scale-btns' }, [1, 2, 3, 4, 5].map((n) => h('button', {
-      type: 'button', class: 'sbtn' + (j[key] === n ? ' on' : ''), 'aria-pressed': j[key] === n ? 'true' : 'false',
-      onclick: async () => { j[key] = j[key] === n ? null : n; await save(); rerender(); },
-    }, n))),
-    h('div', { class: 'scale-ends small muted' }, h('span', {}, lo), h('span', {}, hi)));
-
-  const healthSleep = hr?.sleep ? (await sleepFromHealth(hr)) : null;
-  const sleepInput = h('input', { class: 'num', type: 'text', inputmode: 'decimal', value: j.sleepH != null ? String(j.sleepH).replace('.', ',') : '',
-    placeholder: healthSleep ? fmtNum(healthSleep.h, 1) : '',
-    onchange: async (ev) => {
-      const v = parseNum(ev.target.value);
-      if (Number.isNaN(v) || (v !== null && (v < 0 || v > 16))) return toast('Spánok zadaj 0–16 h.');
-      j.sleepH = v; await save(); rerender();
-    } });
-
-  const symptoms = new Set(j.symptoms || []);
-  const chips = h('div', { class: 'chips' }, SYMPTOMS.map((s) => h('button', {
-    type: 'button', class: 'chip' + (symptoms.has(s) ? ' on' : ''), 'aria-pressed': symptoms.has(s) ? 'true' : 'false',
-    onclick: async () => { symptoms.has(s) ? symptoms.delete(s) : symptoms.add(s); j.symptoms = [...symptoms]; await save(); rerender(); },
-  }, s)));
-
-  const note = h('textarea', { rows: 3, placeholder: 'Čokoľvek ďalšie (iné príznaky, lieky, stres…)', onchange: async (ev) => { j.note = ev.target.value.trim(); await save(); toast('Uložené.'); } });
-  note.value = j.note || '';
+  const fields = HEALTH_FIELDS.filter((f) => hr?.[f.key] != null);
 
   return h('div', {},
-    h('section', { class: 'card' }, nav),
-    h('section', { class: 'card form' },
-      h('h2', {}, 'Denník'),
-      scale('energy', 'Energia', 'žiadna', 'výborná'),
-      scale('mood', 'Nálada', 'zlá', 'výborná'),
-      h('label', { class: 'inline-label' }, 'Spánok minulú noc (h) ', sleepInput),
-      healthSleep && j.sleepH == null ? h('p', { class: 'small muted' }, `Zo Zdravia: ${fmtNum(healthSleep.h, 1)} h (${healthSleep.src}). Ak to nesedí, prepíš.`) : null,
-      healthSleep && j.sleepH != null ? h('p', { class: 'small muted' }, `Zo Zdravia: ${fmtNum(healthSleep.h, 1)} h (${healthSleep.src}) – používa sa tvoj zápis. `,
-        h('button', { type: 'button', class: 'linkbtn', onclick: async () => { j.sleepH = null; await save(); rerender(); } }, 'Použiť zo Zdravia')) : null,
-      h('div', { class: 'scale-label' }, 'Príznaky'),
-      chips,
-      h('label', {}, 'Poznámka', note),
-      h('p', { class: 'small muted' }, 'Ukladá sa hneď. Energiu a spánok uvidíš aj pri tréningu – podľa nich appka navrhne záťaž.'),
+    h('section', { class: 'card' }, nav,
+      sleep || fields.length ? h('div', { class: 'nut-grid' },
+        sleep ? h('div', {}, h('span', { class: 'small muted' }, 'Spánok minulú noc'),
+          h('strong', {}, `${fmtNum(sleep.h, 1)} h`), h('span', { class: 'small muted' }, sleep.from === 'journal' ? 'zadané pri tréningu' : sleep.src)) : null,
+        fields.map((f) => h('div', {}, h('span', { class: 'small muted' }, f.label), h('strong', {}, `${fmtNum(hr[f.key], f.digits)} ${f.unit}`))),
+      ) : h('p', { class: 'muted' }, 'Za tento deň nie sú údaje. Načítaj export zo Zdravia nižšie.'),
     ),
-    hr && HEALTH_FIELDS.some((f) => hr[f.key] != null) ? h('section', { class: 'card' },
-      h('h2', {}, 'Zo Zdravia'),
-      h('div', { class: 'nut-grid' }, HEALTH_FIELDS.filter((f) => hr[f.key] != null).map((f) =>
-        h('div', {}, h('span', { class: 'small muted' }, f.label), h('strong', {}, `${fmtNum(hr[f.key], f.digits)} ${f.unit}`)))),
-    ) : null,
     await trendsCard(date),
     await importCard(),
     await summaryCard(),
   );
 }
 
-async function sleepFromHealth(hr) {
-  const pref = (await getPrefs()).sleepSource;
-  const src = pref && hr.sleep[pref] != null ? pref : Object.entries(hr.sleep).sort((a, b) => b[1] - a[1])[0]?.[0];
-  return src ? { h: hr.sleep[src], src } : null;
-}
 
 async function trendsCard(date) {
   const from = isoAddDays(date, -29);
-  const journal = await db.byDateRange('journal', from, date);
   const health = await db.byDateRange('health', from, date);
   const sleepPts = [];
   for (let d = from; d <= date; d = isoAddDays(d, 1)) {
@@ -99,19 +51,13 @@ async function trendsCard(date) {
   }
   const charts = [
     ['Spánok', sleepPts, { label: 'Spánok', unit: 'h', digits: 1 }],
-    ['Energia (1–5)', journal.filter((x) => x.energy != null).map((x) => ({ date: x.date, value: x.energy })), { label: 'Energia', unit: '', digits: 0 }],
-    ['Nálada (1–5)', journal.filter((x) => x.mood != null).map((x) => ({ date: x.date, value: x.mood })), { label: 'Nálada', unit: '', digits: 0 }],
     ...HEALTH_FIELDS.filter((f) => f.key !== 'weightKg').map((f) => [f.label + (f.unit ? ` (${f.unit})` : ''),
       health.filter((x) => x[f.key] != null).map((x) => ({ date: x.date, value: x[f.key] })), { label: f.label, unit: f.unit, digits: f.digits }]),
   ].filter(([, pts]) => pts.length >= 2);
-  const counts = {};
-  for (const x of journal) for (const s of x.symptoms || []) counts[s] = (counts[s] || 0) + 1;
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  if (!charts.length && !top.length) return h('section', { class: 'card' }, h('h2', {}, 'Posledných 30 dní'), h('p', { class: 'muted' }, 'Grafy sa objavia, keď budeš mať zápisy aspoň za 2 dni.'));
+  if (!charts.length) return null;
   return h('section', { class: 'card' },
     h('h2', {}, 'Posledných 30 dní'),
     charts.map(([t, pts, m]) => [h('h3', {}, t), lineChart(pts, m)]),
-    top.length ? [h('h3', {}, 'Príznaky (počet dní)'), h('p', {}, top.map(([s, n]) => `${s} ${n}×`).join(' · '))] : null,
   );
 }
 
