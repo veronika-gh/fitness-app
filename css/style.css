@@ -319,6 +319,5 @@ fieldset .chk { display: flex; margin: 6px 0; font-size: 16px; }
 .seg { display: flex; gap: 6px; margin-bottom: 10px; }
 .seg-btn { flex: 1; min-height: 40px; font: inherit; font-weight: 600; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
 .seg-btn.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.rtag.nd { background: color-mix(in srgb, var(--t-panvove) 15%, transparent); color: var(--t-panvove); }
 .nd-card { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .nd-card ol { padding-left: 20px; margin: 6px 0 10px; }

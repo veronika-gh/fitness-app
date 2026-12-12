@@ -64,7 +64,7 @@ async function foods() {
   return own;
 }
 
-const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : f.ext === 'nd' ? h('span', { class: 'rtag nd' }, 'NutriDatabáze') : null);
+const recipeTag = (f) => (f.recipe ? h('span', { class: 'rtag' }, 'uvarené jedlo') : null);
 
 // ---------- Recepty (uvarené jedlá) ----------
 // Hodnoty na 100 g = súčet surovín ÷ hmotnosť hotového jedla × 100.
