@@ -1,61 +1,9 @@
-// Údaje zo Zdravia: import exportu z Apple Zdravia (spánok sa použije pri tréningu) a zdravotný súhrn.
+// Zdravotný súhrn z lekárskych správ – len v tomto zariadení a v zálohe.
 import * as db from './db.js';
-import { h, toast, fmtDate, rerender, plural } from './ui.js';
-import { parseHealthExport } from './healthimport.js';
-
-const getPrefs = async () => (await db.get('settings', 'healthPrefs'))?.value || {};
-const setPrefs = async (v) => db.put('settings', { id: 'healthPrefs', value: v });
+import { h, toast, rerender } from './ui.js';
 
 export async function renderHealth() {
-  return h('div', {}, await importCard(), await summaryCard());
-}
-
-async function importCard() {
-  const meta = (await db.get('settings', 'healthImport'))?.value;
-  const prefs = await getPrefs();
-  const progress = h('progress', { max: 1, value: 0, hidden: true, class: 'import-progress' });
-  const input = h('input', { type: 'file', accept: '.zip,.xml,application/zip,text/xml', hidden: true, onchange: async (ev) => {
-    const file = ev.target.files[0]; ev.target.value = '';
-    if (!file) return;
-    progress.hidden = false;
-    try {
-      const res = await parseHealthExport(file, (p) => { progress.value = p; });
-      const dates = Object.keys(res.days);
-      if (!dates.length) { toast('V exporte sa nenašli údaje o spánku.'); return; }
-      for (const d of dates) {
-        const old = (await db.get('health', d)) || { id: d, date: d };
-        await db.put('health', { ...old, ...res.days[d], id: d, date: d, importedAt: new Date().toISOString() });
-      }
-      const sources = { ...(meta?.sleepSources || {}), ...res.sleepSources };
-      await db.put('settings', { id: 'healthImport', value: { at: new Date().toISOString(), file: file.name, range: res.range, days: dates.length, sleepSources: sources } });
-      if (!prefs.sleepSource && Object.keys(res.sleepSources).length) {
-        await setPrefs({ ...prefs, sleepSource: Object.entries(res.sleepSources).sort((a, b) => b[1] - a[1])[0][0] });
-      }
-      toast(`Načítané: ${dates.length} ${plural(dates.length, 'deň', 'dni', 'dní')} (${fmtDate(res.range[0])} – ${fmtDate(res.range[1])}).`);
-      rerender();
-    } catch (e) {
-      console.error(e);
-      toast(e.message || 'Import zlyhal.');
-    } finally { progress.hidden = true; }
-  } });
-  const sources = Object.keys(meta?.sleepSources || {});
-  return h('section', { class: 'card form' },
-    h('h2', {}, 'Import z Apple Zdravia'),
-    meta ? h('p', { class: 'small' }, `Naposledy ${new Date(meta.at).toLocaleDateString('sk-SK')}: ${meta.days} ${plural(meta.days, 'deň', 'dni', 'dní')}, ${meta.range ? fmtDate(meta.range[0]) + ' – ' + fmtDate(meta.range[1]) : ''}.`) : null,
-    h('details', {}, h('summary', {}, 'Ako na to v iPhone'),
-      h('ol', { class: 'small' },
-        h('li', {}, 'Otvor appku Zdravie → vpravo hore tvoja ikona → „Exportovať všetky zdravotné údaje“.'),
-        h('li', {}, 'Počkaj, kým sa export pripraví, a zvoľ „Uložiť do Súborov“.'),
-        h('li', {}, 'Tu ťukni „Načítať export“ a vyber súbor export.zip.')),
-      h('p', { class: 'small muted' }, 'Bez registrácie a bez internetu – súbor sa spracuje v telefóne. Použije sa spánok – uvidíš ho pri tréningu v „Ako sa dnes cítiš?“ a v cieľoch na Prehľade. Ak Bevel zapisuje spánok do Zdravia, objaví sa nižšie ako zdroj spánku. Opakovaný import prepíše len dni, ktoré sú v novom súbore.')),
-    sources.length > 1 ? h('label', {}, 'Zdroj spánku',
-      h('select', { onchange: async (ev) => { await setPrefs({ ...prefs, sleepSource: ev.target.value }); toast('Uložené.'); rerender(); } },
-        sources.map((s) => h('option', { value: s, selected: s === prefs.sleepSource }, `${s} (${meta.sleepSources[s]} ${plural(meta.sleepSources[s], 'noc', 'noci', 'nocí')})`)))) : null,
-    sources.length === 1 ? h('p', { class: 'small muted' }, `Zdroj spánku: ${sources[0]}`) : null,
-    progress,
-    h('button', { class: 'btn secondary', onclick: () => input.click() }, 'Načítať export'),
-    input,
-  );
+  return h('div', {}, await summaryCard());
 }
 
 async function summaryCard() {

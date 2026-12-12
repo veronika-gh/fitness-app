@@ -8,6 +8,7 @@ import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTempla
 import { TYPES, typeKey } from './training.js';
 import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, renderRecipe, setNutritionProgressRow } from './nutrition.js';
 import { renderHealth } from './health.js';
+import { renderSupplements, renderSupplementForm, supplementsCard } from './supplements.js';
 import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
@@ -30,7 +31,9 @@ const VIEWS = {
   recept: { title: 'Uvarené jedlo', render: renderRecipe, parent: 'potraviny' },
   jedalnicky: { title: 'Jedálničky', render: renderMealPlans, parent: 'vyziva' },
   jedalnicek: { title: 'Jedálniček', render: renderMealPlan, parent: 'jedalnicky' },
-  zdravie: { title: 'Údaje zo Zdravia', render: renderHealth, parent: 'viac' },
+  zdravie: { title: 'Zdravotný súhrn', render: renderHealth, parent: 'viac' },
+  vitaminy: { title: 'Vitamíny', render: renderSupplements, parent: 'viac' },
+  vitamin: { title: 'Upraviť vitamín', render: renderSupplementForm, parent: 'vitaminy' },
   viac: { title: 'Viac', render: renderMore },
   zdroje: { title: 'Zdroje', render: renderSources, parent: 'viac' },
   tipy: { title: 'Pravidlá a moje tipy', render: renderTips, parent: 'viac' },
@@ -213,6 +216,7 @@ async function renderOverview() {
       h('p', { class: 'small muted legend' },
         h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené'),
     ),
+    await supplementsCard(today),
     h('section', { class: 'card' },
       h('h2', {}, 'Tento týždeň'),
       weekly.map(progressRow),
@@ -264,9 +268,10 @@ async function renderMore() {
       est ? h('p', { class: 'muted' }, `Využité: ${(est.usage / 1024 / 1024).toFixed(2)} MB`) : null,
     ),
     h('section', { class: 'card' },
-      h('h2', {}, 'Údaje zo Zdravia'),
-      h('p', { class: 'muted' }, 'Import exportu z Apple Zdravia (spánok sa doplní pri tréningu) a zdravotný súhrn.'),
-      h('a', { class: 'btn secondary', href: '#zdravie' }, 'Otvoriť'),
+      h('h2', {}, 'Zdravie'),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn secondary', href: '#vitaminy' }, 'Vitamíny'),
+        h('a', { class: 'btn secondary', href: '#zdravie' }, 'Zdravotný súhrn')),
     ),
     h('section', { class: 'card' },
       h('h2', {}, 'Pravidlá a moje tipy'),
