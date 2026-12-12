@@ -1,5 +1,5 @@
 // Service worker: appka funguje offline. Pri každej zmene súborov zvýš VERSION.
-const VERSION = 'v11';
+const VERSION = 'v13';
 const CACHE = 'fitness-' + VERSION;
 const FILES = [
   './',
@@ -13,6 +13,8 @@ const FILES = [
   './js/goals.js',
   './js/ui.js',
   './js/body.js',
+  './js/training.js',
+  './js/workout.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',

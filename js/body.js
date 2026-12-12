@@ -1,6 +1,6 @@
 // Profil a merania tela (váha, kostná hmota, tuk, svaly, voda, bazálny metabolizmus).
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef } from './ui.js';
+import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart } from './ui.js';
 import { PAL_LEVELS, bmrFemale, ageFrom } from './goals.js';
 
 // Merané hodnoty. min/max len chránia pred preklepom.
@@ -72,44 +72,10 @@ function renderLatest(rows) {
   );
 }
 
-// Jednoduchý čiarový graf v SVG (bez knižníc).
-const SVG = 'http://www.w3.org/2000/svg';
-function s(tag, attrs, ...kids) {
-  const el = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
-  for (const c of kids) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  return el;
-}
-
 function metricChart(m, rows) {
-  const pts = rows.filter((r) => r[m.key] != null);
-  if (pts.length < 2) return null;
-  const W = 340, H = 140, L = 44, R = 10, T = 12, B = 24;
-  const t = (r) => { const [y, mo, d] = r.date.split('-').map(Number); return Date.UTC(y, mo - 1, d); };
-  const xs = pts.map(t), ys = pts.map((r) => r[m.key]);
-  let x0 = Math.min(...xs), x1 = Math.max(...xs);
-  if (x1 === x0) x1 = x0 + 864e5;
-  let y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const pad = (y1 - y0) * 0.15 || Math.max(Math.abs(y0) * 0.02, 1);
-  y0 -= pad; y1 += pad;
-  const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R);
-  const Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
-  const d = pts.map((r, i) => `${i ? 'L' : 'M'}${X(t(r)).toFixed(1)},${Y(r[m.key]).toFixed(1)}`).join(' ');
-  const short = (iso) => { const [y, mo, dd] = iso.split('-'); return `${+dd}.${+mo}.${y.slice(2)}`; };
-
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img',
-    'aria-label': `${m.label}: od ${fmtNum(ys[0], m.digits)} do ${fmtNum(ys[ys.length - 1], m.digits)} ${m.unit}` },
-    s('line', { x1: L, x2: W - R, y1: Y(y1 - pad), y2: Y(y1 - pad), class: 'grid' }),
-    s('line', { x1: L, x2: W - R, y1: Y(y0 + pad), y2: Y(y0 + pad), class: 'grid' }),
-    s('text', { x: L - 6, y: Y(y1 - pad) + 4, class: 'axis', 'text-anchor': 'end' }, fmtNum(y1 - pad, m.digits)),
-    s('text', { x: L - 6, y: Y(y0 + pad) + 4, class: 'axis', 'text-anchor': 'end' }, fmtNum(y0 + pad, m.digits)),
-    s('text', { x: L, y: H - 6, class: 'axis' }, short(pts[0].date)),
-    s('text', { x: W - R, y: H - 6, class: 'axis', 'text-anchor': 'end' }, short(pts[pts.length - 1].date)),
-    s('path', { d, class: 'line' }),
-    ...pts.map((r) => s('circle', { cx: X(t(r)), cy: Y(r[m.key]), r: 3.5, class: 'pt' },
-      s('title', {}, `${fmtDate(r.date)}: ${fmtNum(r[m.key], m.digits)} ${m.unit}`))),
-  );
-  return h('section', { class: 'card' }, h('h3', {}, `${m.label} (${m.unit})`), svg);
+  const pts = rows.filter((r) => r[m.key] != null).map((r) => ({ date: r.date, value: r[m.key] }));
+  const svg = lineChart(pts, m);
+  return svg ? h('section', { class: 'card' }, h('h3', {}, `${m.label} (${m.unit})`), svg) : null;
 }
 
 function renderHistory(rows) {

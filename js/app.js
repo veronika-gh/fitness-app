@@ -4,13 +4,22 @@ import { getParams, safeUrl } from './params.js';
 import { dailyGoals, weeklyGoals, percent, level, LEVEL_LABEL } from './goals.js';
 
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
+import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
+import { TYPES } from './training.js';
 import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
 // ---------- Obrazovky ----------
 const VIEWS = {
   prehlad: { title: 'Prehľad', render: renderOverview },
-  cvicenie: { title: 'Cvičenie', render: () => sectionStub('Cvičenie', 'Kalendár tréningov, šablóny od trénera, zápis sérií a história pribudnú v etape 2.') },
+  cvicenie: { title: 'Cvičenie', render: renderTraining },
+  den: { title: 'Deň', render: renderDay, parent: 'cvicenie' },
+  trening: { title: 'Tréning', render: renderWorkout, parent: 'cvicenie' },
+  sablony: { title: 'Šablóny tréningov', render: renderTemplates, parent: 'cvicenie' },
+  sablona: { title: 'Šablóna', render: renderTemplate, parent: 'sablony' },
+  cviky: { title: 'Cviky a história', render: renderExercises, parent: 'cvicenie' },
+  cvik: { title: 'Cvik', render: renderExercise, parent: 'cviky' },
+  'cvik-novy': { title: 'Vlastný cvik', render: renderExerciseForm, parent: 'cviky' },
   vyziva: { title: 'Výživa', render: () => sectionStub('Výživa', 'Jedálniček, potraviny z obalu a zápis jedla pribudnú v etape 3. Váhu a zloženie tela zapisuješ v Prehľad → Profil a merania.') },
   zdravie: { title: 'Zdravie', render: () => sectionStub('Zdravie', 'Denník energie, spánku a príznakov, import z Apple Zdravia a zdravotný súhrn pribudnú v etape 4.') },
   viac: { title: 'Viac', render: renderMore },
@@ -194,7 +203,7 @@ async function renderOverview() {
   const last = await db.get('settings', 'lastBackup');
   const days = last ? Math.floor((Date.now() - new Date(last.value).getTime()) / 864e5) : null;
   const today = todayISO();
-  const [daily, weekly, since] = await Promise.all([dailyGoals(today), weeklyGoals(today), daysSinceLastMeasurement()]);
+  const [daily, weekly, since, todaysW] = await Promise.all([dailyGoals(today), weeklyGoals(today), daysSinceLastMeasurement(), db.byDateRange('workouts', today, today)]);
   return h('div', {},
     h('section', { class: 'card' },
       h('h2', {}, 'Dnes – ' + fmtDate(today)),
@@ -205,6 +214,13 @@ async function renderOverview() {
     h('section', { class: 'card' },
       h('h2', {}, 'Tento týždeň'),
       weekly.map(progressRow),
+    ),
+    h('section', { class: 'card' },
+      h('h3', {}, 'Tréning dnes'),
+      todaysW.length ? todaysW.map((w) => h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
+        h('span', { class: 'edit-row-text' }, h('span', { class: 'tbadge t-' + w.type }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? ' ✓' : ''),
+        h('span', { class: 'edit-btn' }, '›'))) : h('p', { class: 'muted' }, 'Nič naplánované.'),
+      h('a', { class: 'btn secondary', href: '#den?' + today }, '+ Pridať tréning'),
     ),
     h('section', { class: 'card' + (since === null || since >= MEASURE_REMIND_DAYS ? ' warn' : '') },
       h('h3', {}, 'Profil a merania'),
@@ -342,7 +358,7 @@ async function onImportFile(ev) {
 }
 
 // ---------- Navigácia ----------
-async function route() {
+async function route(keepScroll = false) {
   const key = location.hash.slice(1).split('?')[0] || 'prehlad';
   const view = VIEWS[key] || VIEWS.prehlad;
   $('#title').textContent = view.title;
@@ -359,11 +375,13 @@ async function route() {
     console.error(e);
     main.replaceChildren(h('section', { class: 'card warn' }, 'Chyba: ' + e.message));
   }
-  window.scrollTo(0, 0);
+  if (!keepScroll) window.scrollTo(0, 0);
 }
 
 async function init() {
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => route());
+  window.addEventListener('rerender', () => route(true));
+  setProgressRow(progressRow);
   await db.openDB();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   route();

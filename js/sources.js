@@ -59,14 +59,15 @@ export const SOURCES = {
 // Pravidlá a čísla, ktoré appka používa. Každé má zdroj a stav overenia.
 export const RULES = [
   { area: 'Pohyb', text: 'Dospelí: 150–300 min aeróbnej aktivity strednej intenzity alebo 75–150 min vysokej intenzity týždenne (alebo kombinácia).', src: 'who2020', status: 'full' },
+  { area: 'Pohyb', text: 'Prepočet kardia: 1 min vysokej intenzity sa počíta ako 2 min strednej (odvodené z rozsahov 150–300 min stredná vs. 75–150 min vysoká a „ekvivalentná kombinácia“).', src: 'who2020', status: 'full' },
   { area: 'Pohyb', text: 'Posilňovanie všetkých veľkých svalových skupín strednej alebo vyššej intenzity aspoň 2 dni v týždni.', src: 'who2020', status: 'full' },
   { area: 'Pohyb', text: 'Tehotné a ženy po pôrode bez kontraindikácií: aspoň 150 min aktivity strednej intenzity týždenne, kombinácia aeróbnych a posilňovacích aktivít.', src: 'who2020', status: 'full' },
   { area: 'Panvové dno', text: 'V tehotenstve môže byť tréning panvového dna robený denne na zníženie rizika úniku moču.', src: 'who2020', status: 'full' },
   { area: 'Panvové dno', text: 'Tréning panvového dna lieči alebo zlepšuje príznaky všetkých typov úniku moču u žien.', src: 'dumoulin2018', status: 'abstract' },
   { area: 'Panvové dno', text: 'Štruktúrovaný tréning panvového dna v skorom tehotenstve u žien bez úniku moču môže predísť jeho vzniku neskoro v tehotenstve a po pôrode.', src: 'woodley2020', status: 'abstract' },
-  { area: 'Silový tréning', text: 'Sila: ťažšie záťaže (≥ 80 % 1RM), celý rozsah pohybu, 2–3 série, cvik na začiatku tréningu, ≥ 2 tréningy týždenne.', src: 'acsm2026', status: 'abstract' },
-  { area: 'Silový tréning', text: 'Svalová hmota: vyšší objem (≥ 10 sérií na svalovú skupinu týždenne).', src: 'acsm2026', status: 'abstract' },
-  { area: 'Silový tréning', text: 'Tréning do zlyhania, typ vybavenia ani periodizácia výsledky konzistentne neovplyvnili – cvičiť sa dá doma aj v posilňovni.', src: 'acsm2026', status: 'abstract' },
+  { area: 'Silový tréning', text: 'Sila: ťažšie záťaže (≥ 80 % 1RM), celý rozsah pohybu, 2–3 série, cvik na začiatku tréningu, ≥ 2 tréningy týždenne.', src: 'acsm2026', status: 'full' },
+  { area: 'Silový tréning', text: 'Svalová hmota: vyšší objem (≥ 10 sérií na svalovú skupinu týždenne, závislosť od dávky). Zlepšenie aj pri kruhovom tréningu a tréningu s gumami.', src: 'acsm2026', status: 'full' },
+  { area: 'Silový tréning', text: 'Tréning do zlyhania, typ vybavenia ani periodizácia výsledky konzistentne neovplyvnili – cvičiť sa dá doma aj v posilňovni.', src: 'acsm2026', status: 'full' },
   { area: 'Záťaž podľa pocitu', text: 'Náročnosť série sa hodnotí počtom opakovaní v zálohe (RIR, 0 = už by som nezvládla ďalšie).', src: 'zourdos2016', status: 'abstract' },
   { area: 'Záťaž podľa pocitu', text: 'Úprava záťaže podľa energie a spánku (ľahší / bežný / plný deň) je PRAVIDLO APPKY, nie výsledok konkrétnej štúdie.', src: null, status: 'unverified' },
   { area: 'Cyklus a tréning', text: 'Výkon môže byť v skorej folikulárnej fáze znížený len zanedbateľne; všeobecné odporúčania podľa fázy cyklu sa nedajú stanoviť, odporúča sa individuálny prístup. Appka preto tréning podľa fázy neriadi.', src: 'mcnulty2020', status: 'abstract' },
@@ -92,7 +93,7 @@ export const STATUS_LABEL = {
 export const PARAMS = {
   cardioMinWeek:     { label: 'Kardio (stredná intenzita) za týždeň', unit: 'min', def: 150, min: 0, max: 1500, src: 'who2020', status: 'full', area: 'Cvičenie' },
   strengthDaysWeek:  { label: 'Silový tréning – dní v týždni', unit: 'dni', def: 2, min: 0, max: 7, src: 'who2020', status: 'full', area: 'Cvičenie' },
-  setsPerMuscleWeek: { label: 'Série na svalovú skupinu za týždeň', unit: 'sérií', def: 10, min: 0, max: 40, src: 'acsm2026', status: 'abstract', area: 'Cvičenie' },
+  setsPerMuscleWeek: { label: 'Série na svalovú skupinu za týždeň', unit: 'sérií', def: 10, min: 0, max: 40, src: 'acsm2026', status: 'full', area: 'Cvičenie' },
   proteinGPerKg:     { label: 'Bielkoviny', unit: 'g/kg/deň', def: 1.6, min: 0.5, max: 3.5, src: 'morton2018', status: 'full', area: 'Výživa' },
   carbPctMin:        { label: 'Sacharidy – minimum', unit: '% energie', def: 45, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
   carbPctMax:        { label: 'Sacharidy – maximum', unit: '% energie', def: 60, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },

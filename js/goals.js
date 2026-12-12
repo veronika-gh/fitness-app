@@ -2,6 +2,7 @@
 // Farby: ≥ 90 % zelená, 70–89 % oranžová, < 70 % červená.
 import * as db from './db.js';
 import { getParams } from './params.js';
+import { cardioEquivalentMin } from './training.js';
 
 export const PAL_LEVELS = [
   { value: 1.4, label: 'Sedavý (1,4)' },
@@ -91,10 +92,10 @@ export async function weeklyGoals(date) {
   const from = weekStart(date);
   const to = isoAddDays(from, 6);
   const done = (await db.byDateRange('workouts', from, to)).filter((w) => w.done);
-  const cardioMin = sum(done.filter((w) => w.type === 'kardio'), 'durationMin');
+  const cardioMin = done.filter((w) => w.type === 'kardio').reduce((a, w) => a + cardioEquivalentMin(w), 0);
   const strengthDays = new Set(done.filter((w) => w.type === 'sila').map((w) => w.date)).size;
   return [
-    { key: 'cardio', label: 'Kardio', unit: 'min', value: cardioMin, goal: P.cardioMinWeek.value },
+    { key: 'cardio', label: 'Kardio (ekv. strednej intenzity)', unit: 'min', value: cardioMin, goal: P.cardioMinWeek.value },
     { key: 'strength', label: 'Silový tréning', unit: 'dni', value: strengthDays, goal: P.strengthDaysWeek.value },
   ];
 }
