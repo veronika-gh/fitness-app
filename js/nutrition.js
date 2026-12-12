@@ -477,10 +477,53 @@ export async function renderFoods() {
       h('p', { class: 'small muted' }, 'Potraviny z obalu zadávaš sama. Pre potraviny bez obalu (zelenina, ovocie, mäso, prílohy) si načítaj českú NutriDatabázi.'),
       h('div', { class: 'row' },
         h('a', { class: 'btn', href: '#potravina' }, '+ Nová potravina'),
-        h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)')),
+        h('button', { class: 'btn', onclick: newRecipe }, '+ Uvarené jedlo (recept)'),
+        h('button', { class: 'btn secondary', onclick: (ev) => ev.currentTarget.nextElementSibling.click() }, 'Načítať zo súboru'),
+        h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFoodsFile })),
     ),
     h('section', { class: 'card form' }, tabs, search, list),
   );
+}
+
+// Súbor s potravinami (napr. z obchodu): { format: 'fitness-app-foods', foods: [{ id, name, per100, source, ean }] }.
+// Pridá/aktualizuje podľa id, nič nemaže. Hodnoty skontroluje rovnako ako ručné zadanie.
+async function importFoodsFile(ev) {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data?.format !== 'fitness-app-foods' || !Array.isArray(data.foods)) throw new Error('Toto nie je súbor s potravinami.');
+    const ok = [], bad = [];
+    for (const x of data.foods) {
+      if (!x?.id || !String(x.name || '').trim() || typeof x.per100 !== 'object') continue;
+      const per100 = {};
+      for (const n of NUTRIENTS) {
+        const v = x.per100[n.key];
+        per100[n.key] = v == null || v === '' ? null : Number(v);
+        if (per100[n.key] != null && !(per100[n.key] >= 0 && per100[n.key] <= n.max)) per100[n.key] = NaN;
+      }
+      const basis = x.basis === 'ml' ? 'ml' : 'g';
+      const missing = NUTRIENTS.some((n) => !n.optional && per100[n.key] == null) || Object.values(per100).some(Number.isNaN);
+      if (missing || validate(per100, basis).hard) { bad.push(x.name); continue; }
+      ok.push({ id: 'file-' + String(x.id).slice(0, 60), name: String(x.name).trim().slice(0, 120), brand: String(x.brand || '').trim(),
+        source: String(x.source || '').trim(), ean: x.ean ? String(x.ean).trim() : undefined, basis, per100, portions: [],
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    }
+    if (!ok.length) throw new Error('V súbore nie sú žiadne použiteľné potraviny.' + (bad.length ? ` Vynechané: ${bad.join(', ')}` : ''));
+    const existing = new Map((await db.getAll('foods')).map((f) => [f.id, f]));
+    const upd = ok.filter((f) => existing.has(f.id)).length;
+    if (!confirm(`Pridať ${ok.length - upd} ${plural(ok.length - upd, 'potravinu', 'potraviny', 'potravín')}${upd ? ` a aktualizovať ${upd}` : ''}?`
+      + (bad.length ? `\n\nVynechané (chýbajú alebo nesedia hodnoty): ${bad.join(', ')}` : '') + '\n\n' + ok.map((f) => '• ' + f.name).join('\n'))) return;
+    for (const f of ok) {
+      const old = existing.get(f.id);
+      if (old) { f.createdAt = old.createdAt; if (old.portions?.length) f.portions = old.portions; }
+      await db.put('foods', f);
+    }
+    toast('Potraviny načítané.');
+    location.hash = 'potraviny?tab=moje'; rerender();
+  } catch (e) {
+    toast(e instanceof SyntaxError ? 'Súbor sa nedá prečítať.' : e.message);
+  }
 }
 
 function ndImportCard(nd = []) {
