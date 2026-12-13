@@ -60,6 +60,7 @@ export function parseNum(v) {
 
 // Jednoduchý čiarový graf v SVG (bez knižníc).
 const SVG = 'http://www.w3.org/2000/svg';
+export function svgEl(tag, attrs, ...kids) { return s(tag, attrs, ...kids); }
 function s(tag, attrs, ...kids) {
   const el = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
@@ -121,4 +122,25 @@ export function plural(n, one, few, many) {
 // Vyhľadávanie bez ohľadu na diakritiku a veľkosť písmen.
 export function norm(t) {
   return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// Tlačidlo „+“ v hornej lište s ponukou (action sheet). items: [{ label, href } | { label, onclick }]
+export function setHeaderAction(items) {
+  const btn = document.getElementById('hdr-act');
+  if (!btn) return;
+  btn.hidden = !items?.length;
+  btn.onclick = items?.length ? () => openSheet(items) : null;
+}
+export function openSheet(items) {
+  const close = () => back.remove();
+  const sheet = h('div', { class: 'sheet', role: 'menu' },
+    h('div', { class: 'sheet-group' }, items.map((it) => it.href
+      ? h('a', { class: 'sheet-item', role: 'menuitem', href: it.href, onclick: close }, it.label)
+      : h('button', { type: 'button', class: 'sheet-item', role: 'menuitem', onclick: () => { close(); it.onclick(); } }, it.label))),
+    h('button', { type: 'button', class: 'sheet-item sheet-cancel', onclick: close }, 'Zrušiť'));
+  const back = h('div', { class: 'sheet-back', onclick: (ev) => { if (ev.target === back) close(); } }, sheet);
+  document.addEventListener('keydown', function esc(ev) { if (ev.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
+  window.addEventListener('hashchange', close, { once: true });
+  document.body.append(back);
+  sheet.querySelector('.sheet-item')?.focus();
 }

@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { SOURCES, RULES, STATUS_LABEL, PARAMS, TIP_AREAS } from './sources.js';
 import { getParams, safeUrl } from './params.js';
-import { dailyGoals, weeklyGoals, percent, level, limitLevel, LEVEL_LABEL } from './goals.js';
+import { dailyGoals, weeklyGoals, percent, level, limitLevel, LEVEL_LABEL, EVAL_HOUR } from './goals.js';
 
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
@@ -9,7 +9,7 @@ import { TYPES, typeKey } from './training.js';
 import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, renderRecipe, setNutritionProgressRow } from './nutrition.js';
 import { renderHealth } from './health.js';
 import { renderSupplements, renderSupplementForm, supplementsCard } from './supplements.js';
-import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum, plural } from './ui.js';
+import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum, plural, svgEl, setHeaderAction } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
 // ---------- Obrazovky ----------
@@ -212,6 +212,14 @@ async function renderTipForm() {
 
 
 // Riadok s ukazovateľom plnenia cieľa.
+const LIMIT_LABEL = { good: 'v limite', mid: 'blízko limitu', low: 'nad limitom' };
+function rowLevel(g, pct) {
+  if (g.limit) return limitLevel(pct);
+  const lvl = level(pct, g.overLimit);
+  // Deň/týždeň ešte beží: nesplnené zatiaľ neutrálne (nie červené).
+  return g.pending && (lvl === 'mid' || lvl === 'low') ? 'pending' : lvl;
+}
+
 export function progressRow(g) {
   const fmt = (v) => Number(v).toLocaleString('sk-SK', { maximumFractionDigits: g.digits ?? 1 });
   const pct = percent(g.value, g.goal);
@@ -220,20 +228,48 @@ export function progressRow(g) {
       h('div', { class: 'progress-head' }, h('span', {}, g.label), h('span', { class: 'muted' }, '—')),
       h('p', { class: 'small muted' }, g.missing || 'Cieľ nie je nastavený.', g.link ? [' ', h('a', { href: g.link }, 'Otvoriť profil')] : null));
   }
-  const lvl = g.limit ? limitLevel(pct) : level(pct, g.overLimit);
-  const label = g.limit ? { good: 'v limite', mid: 'blízko limitu', low: 'nad limitom' }[lvl] : LEVEL_LABEL[lvl];
+  const lvl = rowLevel(g, pct);
+  const label = lvl === 'pending' ? 'priebežne' : g.limit ? LIMIT_LABEL[lvl] : LEVEL_LABEL[lvl];
   const fill = h('div', { class: 'fill' });
   fill.style.width = Math.min(pct, 100) + '%'; // cez CSSOM – CSP nepovoľuje atribút style
   return h('div', { class: 'progress ' + lvl },
     h('div', { class: 'progress-head' },
       h('span', {}, g.label),
-      h('span', {}, `${fmt(g.value)} / ${g.limit ? 'max ' : ''}${fmt(g.goal)} ${g.unit} · `, h('strong', {}, pct + ' %'))),
+      h('span', {}, h('strong', { class: 'pv' }, fmt(g.value)), h('span', { class: 'muted' }, ` / ${g.limit ? 'max ' : ''}${fmt(g.goal)} ${g.unit}`))),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(pct, 100),
       'aria-label': `${g.label} ${pct} % – ${label}` },
       fill),
     lvl === 'over' ? h('p', { class: 'small over-note' }, `Prekročené o ${pct - 100} %`) : null,
     g.limit && pct > 100 ? h('p', { class: 'small warn-text' }, `Nad limitom o ${pct - 100} %`) : null,
   );
+}
+
+// Veľký krúžok pre energiu.
+export function energyRing(g) {
+  const pct = percent(g.value, g.goal);
+  const R = 52, C = 2 * Math.PI * R;
+  const lvl = pct === null ? 'pending' : rowLevel(g, pct);
+  const arc = svgEl('circle', { cx: 60, cy: 60, r: R, class: 'ring-fg ' + lvl + (pct ? '' : ' zero'), 'stroke-dasharray': `${(Math.min(pct || 0, 100) / 100) * C} ${C}`, transform: 'rotate(-90 60 60)' });
+  return h('div', { class: 'ring-wrap' },
+    h('div', { class: 'ring' },
+      svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svgEl('circle', { cx: 60, cy: 60, r: R, class: 'ring-bg' }), arc),
+      h('div', { class: 'ring-txt' },
+        h('strong', {}, Math.round(g.value).toLocaleString('sk-SK')),
+        h('span', { class: 'small muted' }, g.goal ? `z ${g.goal.toLocaleString('sk-SK')} kcal` : 'kcal'))),
+    pct === null ? h('p', { class: 'small muted ring-note' }, g.missing || '', ' ', h('a', { href: '#profil' }, 'Otvoriť profil'))
+      : lvl === 'over' ? h('p', { class: 'small over-note ring-note' }, `Prekročené o ${pct - 100} %`)
+      : h('p', { class: 'small muted ring-note' }, g.value < g.goal ? `Zostáva ${Math.round(g.goal - g.value).toLocaleString('sk-SK')} kcal` : 'Cieľ splnený'),
+  );
+}
+
+function colorLegend() {
+  return h('details', { class: 'legend-info' },
+    h('summary', {}, 'ⓘ Čo znamenajú farby'),
+    h('p', { class: 'small muted' },
+      h('span', { class: 'dot good' }), ' splnené (≥ 90 %)  ', h('span', { class: 'dot mid' }), ' takmer (70–89 %)  ', h('span', { class: 'dot low' }), ' málo (< 70 %)', h('br'),
+      h('span', { class: 'dot pending' }), ` priebežne – deň ešte beží, farbu ukáže po ${EVAL_HOUR}:00 (týždeň v nedeľu večer)`, h('br'),
+      h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené', h('br'),
+      'Soľ a nasýtené tuky sú limity: zelená = v limite, oranžová = blízko, červená = nad limitom.'));
 }
 
 function placeholder(text) {
@@ -245,39 +281,35 @@ async function renderOverview() {
   const days = last ? Math.floor((Date.now() - new Date(last.value).getTime()) / 864e5) : null;
   const today = todayISO();
   const [daily, weekly, since, todaysW] = await Promise.all([dailyGoals(today), weeklyGoals(today), daysSinceLastMeasurement(), db.byDateRange('workouts', today, today)]);
+  const g = Object.fromEntries(daily.map((x) => [x.key, x]));
+  const order = ['protein', 'fiber', 'water', 'sleep', 'salt', 'satFat'];
+
+  // Pripomienky len vtedy, keď sú naozaj potrebné.
+  const nudges = [];
+  if (since === null || since >= MEASURE_REMIND_DAYS) nudges.push(h('a', { class: 'nudge', href: '#meranie' },
+    h('span', {}, since === null ? 'Zapíš prvé meranie tela' : `Posledné meranie pred ${since} dňami – čas na nové`), h('span', { class: 'edit-btn' }, '›')));
+  if (days === null || days > 7) nudges.push(h('a', { class: 'nudge', href: '#viac' },
+    h('span', {}, days === null ? 'Ešte nemáš zálohu dát' : `Posledná záloha pred ${days} dňami`), h('span', { class: 'edit-btn' }, '›')));
+
   return h('div', {},
     h('section', { class: 'card' },
-      h('h2', {}, 'Dnes – ' + fmtDate(today)),
-      daily.map(progressRow),
-      h('p', { class: 'small muted legend' },
-        h('span', { class: 'dot good' }), ' ≥ 90 % ', h('span', { class: 'dot mid' }), ' 70–89 % ', h('span', { class: 'dot low' }), ' < 70 %', h('br'), h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené', h('br'), 'Soľ a nasýtené tuky sú limity: zelená = v limite, oranžová = blízko, červená = nad limitom.'),
+      h('div', { class: 'ex-head' }, h('h2', {}, 'Tréning dnes'), h('a', { class: 'small', href: '#den?' + today }, '+ Pridať')),
+      todaysW.length ? todaysW.map((w) => h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
+        h('span', { class: 'edit-row-text' }, h('span', { class: 'tbadge t-' + typeKey(w.type) }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : ''),
+        h('span', { class: 'edit-btn' }, '›'))) : h('p', { class: 'muted' }, 'Na dnes nič naplánované.'),
+    ),
+    h('section', { class: 'card' },
+      h('div', { class: 'ex-head' }, h('h2', {}, 'Jedlo a regenerácia'), h('span', { class: 'small muted' }, fmtDate(today))),
+      energyRing(g.kcal),
+      h('div', { class: 'compact' }, order.map((k) => progressRow(g[k]))),
+      colorLegend(),
     ),
     await supplementsCard(today),
     h('section', { class: 'card' },
       h('h2', {}, 'Tento týždeň'),
-      weekly.map(progressRow),
+      h('div', { class: 'compact' }, weekly.map(progressRow)),
     ),
-    h('section', { class: 'card' },
-      h('h3', {}, 'Tréning dnes'),
-      todaysW.length ? todaysW.map((w) => h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
-        h('span', { class: 'edit-row-text' }, h('span', { class: 'tbadge t-' + typeKey(w.type) }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? ' ✓' : ''),
-        h('span', { class: 'edit-btn' }, '›'))) : h('p', { class: 'muted' }, 'Nič naplánované.'),
-      h('a', { class: 'btn secondary', href: '#den?' + today }, '+ Pridať tréning'),
-    ),
-    h('section', { class: 'card' + (since === null || since >= MEASURE_REMIND_DAYS ? ' warn' : '') },
-      h('h3', {}, 'Profil a merania'),
-      h('p', {}, since === null ? 'Zatiaľ nemáš žiadne meranie tela.' :
-        since >= MEASURE_REMIND_DAYS ? `Posledné meranie pred ${since} dňami – čas na nové.` : `Posledné meranie pred ${since} ${since === 1 ? 'dňom' : 'dňami'}.`),
-      h('div', { class: 'row' },
-        h('a', { class: 'btn', href: '#meranie' }, '+ Nové meranie'),
-        h('a', { class: 'btn secondary', href: '#profil' }, 'Vývoj a profil')),
-    ),
-    h('section', { class: 'card' + (days === null || days > 7 ? ' warn' : '') },
-      h('h3', {}, 'Záloha'),
-      h('p', {}, days === null ? 'Ešte si nespravila zálohu. Dáta sú len v tomto zariadení – zálohuj pravidelne.' :
-        `Posledná záloha pred ${days} ${days === 1 ? 'dňom' : 'dňami'}.`),
-      h('a', { class: 'btn', href: '#viac' }, 'Prejsť na zálohu'),
-    ),
+    nudges.length ? h('section', { class: 'card nudges' }, nudges) : null,
   );
 }
 
@@ -454,6 +486,7 @@ async function route(keepScroll = false) {
   while (VIEWS[active]?.parent) active = VIEWS[active].parent;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + active));
   const main = $('#main');
+  setHeaderAction(null);
   try {
     const content = await view.render();
     main.replaceChildren(content);

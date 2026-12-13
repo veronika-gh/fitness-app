@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, rerender, hashArg, norm } from './ui.js';
 import { getParams } from './params.js';
-import { isoAddDays, weekStart, percent, level, sleepFor } from './goals.js';
+import { isoAddDays, weekStart, percent, level, sleepFor, weekOpen } from './goals.js';
 import {
   TYPES, SELECTABLE_TYPES, typeKey, EQUIPMENT, GROUPS, VOLUME_GROUPS, LIBRARY, LOAD_MODES,
   allExercises, exerciseById, fitsEquipment, groupsForType, suggestLoad, doneSets,
@@ -97,14 +97,14 @@ export async function renderTraining() {
     await calendar(month),
     h('section', { class: 'card' },
       h('h2', {}, 'Tento týždeň'),
-      progressRow({ label: 'Kardio (ekvivalent strednej intenzity)', unit: 'min', value: st.cardio, goal: st.P.cardioMinWeek.value }),
-      progressRow({ label: 'Silový tréning', unit: 'dni', value: st.strengthDays, goal: st.P.strengthDaysWeek.value }),
+      progressRow({ label: 'Kardio (ekvivalent strednej intenzity)', unit: 'min', value: st.cardio, goal: st.P.cardioMinWeek.value, pending: weekOpen(today) }),
+      progressRow({ label: 'Silový tréning', unit: 'dni', value: st.strengthDays, goal: st.P.strengthDaysWeek.value, pending: weekOpen(today) }),
       h('p', { class: 'small' }, `Panvové dno: ${st.pelvicDays} ${st.pelvicDays === 1 ? 'deň' : 'dní'} tento týždeň`),
       sourceRef('who2020'),
     ),
     h('section', { class: 'card' },
       h('h2', {}, 'Série na svalovú skupinu (týždeň)'),
-      VOLUME_GROUPS.map((g) => progressRow({ label: GROUPS[g], unit: 'sérií', value: st.vol[g], goal: st.P.setsPerMuscleWeek.value })),
+      VOLUME_GROUPS.map((g) => progressRow({ label: GROUPS[g], unit: 'sérií', value: st.vol[g], goal: st.P.setsPerMuscleWeek.value, pending: weekOpen(today) })),
       h('p', { class: 'small muted' }, 'Počítajú sa odškrtnuté série. Každý cvik sa započíta len jeho hlavnej svalovej skupine.'),
       sourceRef('acsm2026'),
     ),
@@ -250,9 +250,24 @@ export async function renderWorkout() {
   return h('div', {}, parts);
 }
 
+// Otvorené na úpravu (inak sa hlavička a „Ako sa cítiš?“ ukážu zbalené v jednom riadku).
+const editHead = new Set();
+const editReady = new Set();
+
 function headerCard(w, save) {
   const change = (key) => async (ev) => { w[key] = ev.target.value; await save(); if (key !== 'title' && key !== 'note') rerender(); };
+  if (!editHead.has(w.id)) {
+    return h('section', { class: 'card wk-head' },
+      h('div', { class: 'ex-head' },
+        h('div', {}, typeBadge(w.type), ' ', h('strong', {}, w.title || ''), w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : null),
+        h('button', { type: 'button', class: 'linkbtn', onclick: () => { editHead.add(w.id); rerender(); } }, 'Upraviť')),
+      h('p', { class: 'small muted' }, `${fmtDate(w.date)} · ${EQUIPMENT[placeOf(w.equipment)]?.label || ''}${w.done ? '' : ' · naplánované'}`),
+      w.note ? h('p', { class: 'small wk-note' }, w.note) : null,
+    );
+  }
   return h('section', { class: 'card form' },
+    h('div', { class: 'ex-head' }, h('h2', {}, 'Upraviť tréning'),
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => { editHead.delete(w.id); rerender(); } }, 'Hotovo')),
     h('div', {}, typeBadge(w.type), w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : h('span', { class: 'muted small' }, ' naplánované')),
     h('label', {}, 'Dátum', h('input', { type: 'date', value: w.date, onchange: async (ev) => { if (ev.target.value) { w.date = ev.target.value; await save(); toast('Presunuté na ' + fmtDate(w.date)); } } })),
     h('div', { class: 'two' },
@@ -293,8 +308,20 @@ async function readinessCard(w, save, P) {
     w.loadMode = m; await save(); rerender();
   };
 
-  return h('section', { class: 'card' },
-    h('h2', {}, 'Ako sa dnes cítiš?'),
+  if (hasInput && !editReady.has(w.id)) {
+    const bits = [r.energy != null ? `Energia ${r.energy}/5` : null, r.sleepH != null ? `Spánok ${fmtNum(r.sleepH, 1)} h` : null, r.sore != null ? `Svalovica ${r.sore}/5` : null].filter(Boolean);
+    return h('section', { class: 'card ready-sum' },
+      h('div', { class: 'ex-head' }, h('h3', {}, 'Ako sa cítiš'),
+        h('button', { type: 'button', class: 'linkbtn', onclick: () => { editReady.add(w.id); rerender(); } }, 'Zmeniť')),
+      h('p', { class: 'small muted' }, bits.join(' · ')),
+      h('p', {}, 'Záťaž: ', h('strong', {}, LOAD_MODES[mode]?.label || LOAD_MODES[sug.mode].label),
+        w.loadMode && w.loadMode !== sug.mode ? h('span', { class: 'small muted' }, ` (návrh: ${LOAD_MODES[sug.mode].label})`) : null),
+      r.sore >= 4 ? h('p', { class: 'small warn-text' }, 'Ak ide o bolesť (nie bežnú svalovicu), cvik vynechaj a prípadne sa poraď s lekárom alebo fyzioterapeutom.') : null,
+    );
+  }
+  return h('section', { class: 'card ready' },
+    h('div', { class: 'ex-head' }, h('h3', {}, 'Ako sa dnes cítiš?'),
+      hasInput ? h('button', { type: 'button', class: 'linkbtn', onclick: () => { editReady.delete(w.id); rerender(); } }, 'Hotovo') : h('span', { class: 'small muted' }, 'nepovinné')),
     scale('energy', 'Energia', 'žiadna', 'výborná'),
     h('label', { class: 'inline-label' }, 'Spánok minulú noc (h) ',
       h('input', { class: 'num', type: 'text', inputmode: 'decimal', value: r.sleepH != null ? String(r.sleepH).replace('.', ',') : '',

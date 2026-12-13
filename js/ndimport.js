@@ -179,6 +179,6 @@ export async function saveNdFoods(foods, version) {
   for (const f of existing) if (!keep.has(f.id)) await db.put('foods', { ...f, deleted: true });
   for (const f of foods) {
     const old = existing.find((x) => x.id === f.id);
-    await db.put('foods', { ...f, portions: old?.portions || [], importedAt: new Date().toISOString(), ndVersion: version || '' });
+    await db.put('foods', { ...f, portions: old?.portions || [], ...(old?.fav ? { fav: true } : {}), importedAt: new Date().toISOString(), ndVersion: version || '' });
   }
 }

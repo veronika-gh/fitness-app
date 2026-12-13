@@ -531,3 +531,61 @@ fieldset, .warn-set { border: 0; background: var(--fill); border-radius: 14px; p
 .food-brand { display: inline !important; font-size: 13px; color: var(--muted); font-weight: 600; }
 .food-meta .rtag { width: auto; align-self: auto; }
 .rtag.nd { background: var(--fill); color: var(--muted); font-weight: 600; }
+
+/* ---------- v3: priebežné ciele, krúžok, kompaktné riadky ---------- */
+:root { --pending: #9aa6a5; }
+.progress.pending .fill, .dot.pending { background: var(--pending); }
+.progress .pv { font-weight: 700; }
+.progress.good .pv { color: var(--good); }
+.progress.low .pv { color: var(--low); }
+.progress.mid .pv { color: var(--mid); }
+.compact .progress { padding: 7px 0; }
+.compact .progress-head { font-size: 14.5px; margin-bottom: 5px; }
+.compact .bar { height: 6px; }
+
+.ring-wrap { display: flex; flex-direction: column; align-items: center; margin: 4px 0 10px; }
+.ring { position: relative; width: 150px; height: 150px; }
+.ring svg { width: 100%; height: 100%; }
+.ring-bg { fill: none; stroke: var(--fill); stroke-width: 11; }
+.ring-fg { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray .4s ease; }
+.ring-fg.good { stroke: var(--good); } .ring-fg.mid { stroke: var(--mid); } .ring-fg.low { stroke: var(--low); }
+.ring-fg.over { stroke: var(--over); } .ring-fg.pending { stroke: var(--accent); }
+.ring-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring-txt strong { font-size: 32px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.ring-note { margin: 6px 0 0; text-align: center; }
+
+.legend-info { margin-top: 8px; }
+.legend-info summary { cursor: pointer; font-size: 13.5px; color: var(--muted); list-style: none; }
+.legend-info summary::-webkit-details-marker { display: none; }
+.legend-info p { margin-top: 8px; line-height: 1.9; }
+
+.nudges { padding: 4px 18px; }
+.nudge { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; color: var(--warn); font-weight: 600; text-decoration: none; }
+.nudge + .nudge { border-top: .5px solid var(--border); }
+
+/* Tréning – zbalená hlavička a „Ako sa cítiš“ */
+.wk-head { padding-top: 14px; padding-bottom: 12px; }
+.wk-head p { margin: 4px 0 0; }
+.wk-note { color: var(--text); background: var(--fill); border-radius: 10px; padding: 8px 10px; margin-top: 8px !important; white-space: pre-wrap; }
+.ready-sum p { margin: 2px 0 0; }
+.ready .scale { margin: 6px 0; }
+.ready .sbtn { min-height: 38px; }
+.ready .scale-label { font-size: 14px; color: var(--muted); }
+
+/* Výber potraviny – sekcie a hviezdička */
+.pick-h { position: sticky; top: 0; z-index: 1; padding: 8px 14px 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--fill); }
+.star { background: none; border: 0; font-size: 28px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 2px; min-height: 40px; }
+.star.on { color: #f5a524; }
+
+/* Tlačidlo + v hornej lište a ponuka */
+header h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hdr-act { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text); font-size: 26px; font-weight: 500; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0 0 3px; }
+.hdr-act:active { transform: scale(.93); }
+.sheet-back { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.32); display: flex; align-items: flex-end; justify-content: center; animation: fade-in .15s ease-out; }
+.sheet { width: 100%; max-width: 520px; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; animation: sheet-up .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+.sheet-group { background: var(--card); border-radius: 14px; overflow: hidden; }
+.sheet-item { display: block; width: 100%; padding: 16px; font: inherit; font-size: 17px; text-align: center; color: var(--accent); background: var(--card); border: 0; border-bottom: .5px solid var(--border); text-decoration: none; cursor: pointer; }
+.sheet-group .sheet-item:last-child { border-bottom: 0; }
+.sheet-cancel { border-radius: 14px; font-weight: 700; border: 0; }
+.ring-fg.zero { stroke-opacity: 0; }

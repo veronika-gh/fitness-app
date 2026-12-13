@@ -4,6 +4,18 @@ import * as db from './db.js';
 import { getParams } from './params.js';
 import { cardioEquivalentMin } from './training.js';
 
+// Deň/týždeň ešte prebieha → nesplnený cieľ sa nefarbí na červeno (ráno je prirodzene všetko na nule).
+const isoLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const EVAL_HOUR = 20;
+export function dayOpen(date) {
+  return date === isoLocal() && new Date().getHours() < EVAL_HOUR;
+}
+export function weekOpen(date) {
+  const now = new Date();
+  if (weekStart(date) !== weekStart(isoLocal(now))) return false;
+  return !(now.getDay() === 0 && now.getHours() >= EVAL_HOUR);
+}
+
 export const PAL_LEVELS = [
   { value: 1.4, label: 'Sedavý (1,4)' },
   { value: 1.6, label: 'Stredne aktívny (1,6)' },
@@ -85,22 +97,23 @@ export async function dailyGoals(date) {
     if (profile?.heightCm && age && kg) bmr = bmrFemale(kg, profile.heightCm, age);
     else bmrMissing = 'Doplň výšku, dátum narodenia a váhu v profile.';
   }
+  const open = dayOpen(date);
   const kcalGoal = bmr ? Math.round(bmr * (profile?.pal || 1.4) + (P.kcalOffset?.value || 0)) : null;
 
   return [
-    { key: 'kcal', label: 'Energia', unit: 'kcal', value: sum(food, 'kcal'), goal: kcalGoal, overLimit: 110,
+    { key: 'kcal', label: 'Energia', unit: 'kcal', value: sum(food, 'kcal'), goal: kcalGoal, overLimit: 110, pending: open,
       missing: bmrMissing, link: '#profil' },
-    { key: 'protein', label: 'Bielkoviny', unit: 'g', value: sum(food, 'protein'),
+    { key: 'protein', label: 'Bielkoviny', unit: 'g', value: sum(food, 'protein'), pending: open,
       goal: kg ? Math.round(P.proteinGPerKg.value * kg) : null,
       missing: kg ? null : 'Zapíš si váhu v meraniach.', link: '#profil' },
-    { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value },
+    { key: 'fiber', label: 'Vláknina', unit: 'g', value: sum(food, 'fiber'), goal: P.fiberG.value, pending: open },
     // Horné limity (WHO). Nasýtené tuky: % z cieľa energie, bez cieľa z toho, čo už bolo zjedené.
     { key: 'salt', label: 'Soľ (najviac)', unit: 'g', digits: 1, limit: true, value: sum(food, 'salt'), goal: P.saltMaxG.value },
     { key: 'satFat', label: 'Nasýtené tuky (najviac)', unit: 'g', digits: 1, limit: true, value: sum(food, 'satFat'),
       goal: (kcalGoal || sum(food, 'kcal')) ? Math.round(((kcalGoal || sum(food, 'kcal')) * P.satFatPctMax.value) / 100 / 9) : null,
       missing: 'Zatiaľ nie je známy príjem ani cieľ energie.' },
-    { key: 'water', label: 'Voda (vypitá)', unit: 'l', digits: 2, value: Number(journal?.waterL) || 0, goal: P.waterL.value },
-    { key: 'sleep', label: 'Spánok', unit: 'h', value: sleep?.h || 0, goal: P.sleepH.value },
+    { key: 'water', label: 'Voda (vypitá)', unit: 'l', digits: 2, value: Number(journal?.waterL) || 0, goal: P.waterL.value, pending: open },
+    { key: 'sleep', label: 'Spánok', unit: 'h', value: sleep?.h || 0, goal: P.sleepH.value, pending: !sleep },
   ];
 }
 
@@ -112,8 +125,8 @@ export async function weeklyGoals(date) {
   const cardioMin = done.filter((w) => w.type === 'kardio').reduce((a, w) => a + cardioEquivalentMin(w), 0);
   const strengthDays = new Set(done.filter((w) => w.type === 'sila').map((w) => w.date)).size;
   return [
-    { key: 'cardio', label: 'Kardio (ekv. strednej intenzity)', unit: 'min', value: cardioMin, goal: P.cardioMinWeek.value },
-    { key: 'strength', label: 'Silový tréning', unit: 'dni', value: strengthDays, goal: P.strengthDaysWeek.value },
+    { key: 'cardio', label: 'Kardio (ekv. strednej intenzity)', unit: 'min', value: cardioMin, goal: P.cardioMinWeek.value, pending: weekOpen(date) },
+    { key: 'strength', label: 'Silový tréning', unit: 'dni', value: strengthDays, goal: P.strengthDaysWeek.value, pending: weekOpen(date) },
   ];
 }
 
