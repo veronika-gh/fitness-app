@@ -43,7 +43,8 @@ export function sourceRef(key) {
   const s = SOURCES[key];
   if (!s) return h('span', { class: 'src unverified' }, 'Zdroj: pravidlo appky (neoverené)');
   const url = s.doi ? `https://doi.org/${s.doi}` : s.url || null;
-  return h('span', { class: 'src' }, 'Zdroj: ', url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, s.cite) : s.cite);
+  return h('details', { class: 'src' }, h('summary', {}, 'Zdroj'),
+    h('span', {}, url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, s.cite) : s.cite));
 }
 
 export function fmtNum(v, digits = 2) {
@@ -143,4 +144,9 @@ export function openSheet(items) {
   window.addEventListener('hashchange', close, { once: true });
   document.body.append(back);
   sheet.querySelector('.sheet-item')?.focus();
+}
+
+// Prázdny stav: ikonka, krátky text a (nepovinne) jedna akcia.
+export function emptyState(icon, text, action) {
+  return h('div', { class: 'empty' }, h('div', { class: 'empty-ic', 'aria-hidden': 'true' }, icon), h('p', {}, text), action || null);
 }

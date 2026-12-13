@@ -1,15 +1,19 @@
 import * as db from './db.js';
 import { SOURCES, RULES, STATUS_LABEL, PARAMS, TIP_AREAS } from './sources.js';
 import { getParams, safeUrl } from './params.js';
-import { dailyGoals, weeklyGoals, percent, level, limitLevel, LEVEL_LABEL, EVAL_HOUR } from './goals.js';
+import { dailyGoals, weeklyGoals, percent } from './goals.js';
+import { progressRow, energyRing, colorLegend } from './widgets.js';
+import { renderReminders } from './reminders.js';
+import { renderSummary } from './summary.js';
+export { progressRow };
 
 import { renderProfile, renderMeasureForm, daysSinceLastMeasurement, MEASURE_REMIND_DAYS } from './body.js';
 import { renderTraining, renderDay, renderWorkout, renderTemplates, renderTemplate, renderExercises, renderExercise, renderExerciseForm, setProgressRow } from './workout.js';
-import { TYPES, typeKey } from './training.js';
+import { TYPES, typeKey, suggestLoad, LOAD_MODES } from './training.js';
 import { renderNutrition, renderAddFood, renderEntry, renderFoods, renderFoodForm, renderMealPlans, renderMealPlan, renderRecipe, setNutritionProgressRow } from './nutrition.js';
 import { renderHealth } from './health.js';
 import { renderSupplements, renderSupplementForm, supplementsCard } from './supplements.js';
-import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum, plural, svgEl, setHeaderAction } from './ui.js';
+import { $, h, toast, todayISO, fmtDate, sourceRef, fmtNum, plural, svgEl, setHeaderAction, emptyState } from './ui.js';
 export { h, toast, todayISO } from './ui.js';
 
 // ---------- Obrazovky ----------
@@ -35,6 +39,9 @@ const VIEWS = {
   vitaminy: { title: 'Vitamíny', render: renderSupplements, parent: 'viac' },
   vitamin: { title: 'Upraviť vitamín', render: renderSupplementForm, parent: 'vitaminy' },
   viac: { title: 'Viac', render: renderMore },
+  vymazat: { title: 'Vymazať údaje', render: renderReset, parent: 'viac' },
+  pripomienky: { title: 'Pripomienky', render: renderReminders, parent: 'viac' },
+  suhrn: { title: 'Týždenný súhrn', render: renderSummary, parent: 'prehlad' },
   zdroje: { title: 'Zdroje', render: renderSources, parent: 'viac' },
   tipy: { title: 'Pravidlá a moje tipy', render: renderTips, parent: 'viac' },
   profil: { title: 'Profil a merania', render: renderProfile, parent: 'prehlad' },
@@ -123,7 +130,7 @@ async function renderTips() {
             await db.put('tips', t); route();
           } }, t.active ? 'Vypnúť' : 'Zapnúť'),
         ),
-      )) : h('p', { class: 'muted' }, 'Zatiaľ žiadne.'),
+      )) : emptyState('💡', 'Zatiaľ nemáš vlastné tipy.'),
     ),
     Object.entries(byArea).map(([area, list]) => h('section', { class: 'card' },
       h('h2', {}, 'Čísla – ' + area),
@@ -212,66 +219,6 @@ async function renderTipForm() {
 
 
 // Riadok s ukazovateľom plnenia cieľa.
-const LIMIT_LABEL = { good: 'v limite', mid: 'blízko limitu', low: 'nad limitom' };
-function rowLevel(g, pct) {
-  if (g.limit) return limitLevel(pct);
-  const lvl = level(pct, g.overLimit);
-  // Deň/týždeň ešte beží: nesplnené zatiaľ neutrálne (nie červené).
-  return g.pending && (lvl === 'mid' || lvl === 'low') ? 'pending' : lvl;
-}
-
-export function progressRow(g) {
-  const fmt = (v) => Number(v).toLocaleString('sk-SK', { maximumFractionDigits: g.digits ?? 1 });
-  const pct = percent(g.value, g.goal);
-  if (pct === null) {
-    return h('div', { class: 'progress' },
-      h('div', { class: 'progress-head' }, h('span', {}, g.label), h('span', { class: 'muted' }, '—')),
-      h('p', { class: 'small muted' }, g.missing || 'Cieľ nie je nastavený.', g.link ? [' ', h('a', { href: g.link }, 'Otvoriť profil')] : null));
-  }
-  const lvl = rowLevel(g, pct);
-  const label = lvl === 'pending' ? 'priebežne' : g.limit ? LIMIT_LABEL[lvl] : LEVEL_LABEL[lvl];
-  const fill = h('div', { class: 'fill' });
-  fill.style.width = Math.min(pct, 100) + '%'; // cez CSSOM – CSP nepovoľuje atribút style
-  return h('div', { class: 'progress ' + lvl },
-    h('div', { class: 'progress-head' },
-      h('span', {}, g.label),
-      h('span', {}, h('strong', { class: 'pv' }, fmt(g.value)), h('span', { class: 'muted' }, ` / ${g.limit ? 'max ' : ''}${fmt(g.goal)} ${g.unit}`))),
-    h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(pct, 100),
-      'aria-label': `${g.label} ${pct} % – ${label}` },
-      fill),
-    lvl === 'over' ? h('p', { class: 'small over-note' }, `Prekročené o ${pct - 100} %`) : null,
-    g.limit && pct > 100 ? h('p', { class: 'small warn-text' }, `Nad limitom o ${pct - 100} %`) : null,
-  );
-}
-
-// Veľký krúžok pre energiu.
-export function energyRing(g) {
-  const pct = percent(g.value, g.goal);
-  const R = 52, C = 2 * Math.PI * R;
-  const lvl = pct === null ? 'pending' : rowLevel(g, pct);
-  const arc = svgEl('circle', { cx: 60, cy: 60, r: R, class: 'ring-fg ' + lvl + (pct ? '' : ' zero'), 'stroke-dasharray': `${(Math.min(pct || 0, 100) / 100) * C} ${C}`, transform: 'rotate(-90 60 60)' });
-  return h('div', { class: 'ring-wrap' },
-    h('div', { class: 'ring' },
-      svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svgEl('circle', { cx: 60, cy: 60, r: R, class: 'ring-bg' }), arc),
-      h('div', { class: 'ring-txt' },
-        h('strong', {}, Math.round(g.value).toLocaleString('sk-SK')),
-        h('span', { class: 'small muted' }, g.goal ? `z ${g.goal.toLocaleString('sk-SK')} kcal` : 'kcal'))),
-    pct === null ? h('p', { class: 'small muted ring-note' }, g.missing || '', ' ', h('a', { href: '#profil' }, 'Otvoriť profil'))
-      : lvl === 'over' ? h('p', { class: 'small over-note ring-note' }, `Prekročené o ${pct - 100} %`)
-      : h('p', { class: 'small muted ring-note' }, g.value < g.goal ? `Zostáva ${Math.round(g.goal - g.value).toLocaleString('sk-SK')} kcal` : 'Cieľ splnený'),
-  );
-}
-
-function colorLegend() {
-  return h('details', { class: 'legend-info' },
-    h('summary', {}, 'ⓘ Čo znamenajú farby'),
-    h('p', { class: 'small muted' },
-      h('span', { class: 'dot good' }), ' splnené (≥ 90 %)  ', h('span', { class: 'dot mid' }), ' takmer (70–89 %)  ', h('span', { class: 'dot low' }), ' málo (< 70 %)', h('br'),
-      h('span', { class: 'dot pending' }), ` priebežne – deň ešte beží, farbu ukáže po ${EVAL_HOUR}:00 (týždeň v nedeľu večer)`, h('br'),
-      h('span', { class: 'dot over' }), ' energia nad 110 % = prekročené', h('br'),
-      'Soľ a nasýtené tuky sú limity: zelená = v limite, oranžová = blízko, červená = nad limitom.'));
-}
-
 function placeholder(text) {
   return h('section', { class: 'card' }, h('p', { class: 'muted' }, text));
 }
@@ -282,6 +229,8 @@ async function renderOverview() {
   const today = todayISO();
   const [daily, weekly, since, todaysW] = await Promise.all([dailyGoals(today), weeklyGoals(today), daysSinceLastMeasurement(), db.byDateRange('workouts', today, today)]);
   const g = Object.fromEntries(daily.map((x) => [x.key, x]));
+  const journalToday = await db.get('journal', today);
+  const P = await getParams();
   const order = ['protein', 'fiber', 'water', 'sleep', 'salt', 'satFat'];
 
   // Pripomienky len vtedy, keď sú naozaj potrebné.
@@ -294,67 +243,76 @@ async function renderOverview() {
   return h('div', {},
     h('section', { class: 'card' },
       h('div', { class: 'ex-head' }, h('h2', {}, 'Tréning dnes'), h('a', { class: 'small', href: '#den?' + today }, '+ Pridať')),
-      todaysW.length ? todaysW.map((w) => h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
-        h('span', { class: 'edit-row-text' }, h('span', { class: 'tbadge t-' + typeKey(w.type) }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : ''),
-        h('span', { class: 'edit-btn' }, '›'))) : h('p', { class: 'muted' }, 'Na dnes nič naplánované.'),
+      todaysW.length ? todaysW.map((w) => {
+        // Prepojenie so spánkom a energiou: návrh záťaže ešte pred otvorením tréningu.
+        const r = { ...(w.readiness || {}) };
+        if (r.sleepH == null && journalToday?.sleepH != null) r.sleepH = Number(journalToday.sleepH);
+        if (r.energy == null && journalToday?.energy != null) r.energy = journalToday.energy;
+        const has = r.energy != null || r.sleepH != null || r.sore != null;
+        const sug = has && !w.done && w.type !== 'volno' ? suggestLoad(r, P.sleepH.value) : null;
+        return h('a', { class: 'list-item edit-row', href: '#trening?' + encodeURIComponent(w.id) },
+          h('span', { class: 'edit-row-text' },
+            h('span', {}, h('span', { class: 'tbadge t-' + typeKey(w.type) }, TYPES[w.type]?.label), ' ', w.title || '', w.done ? h('span', { class: 'done-mark' }, ' ✓ hotovo') : ''),
+            sug ? h('span', { class: 'small muted' }, `Návrh: ${LOAD_MODES[w.loadMode || sug.mode].label}${sug.reasons.length ? ' – ' + sug.reasons.join(', ') : ''}`) : null),
+          h('span', { class: 'edit-btn' }, '›'));
+      }) : emptyState('🌿', 'Na dnes nič naplánované.', h('a', { class: 'btn secondary small-btn', href: '#den?' + today }, '+ Pridať tréning')),
     ),
     h('section', { class: 'card' },
-      h('div', { class: 'ex-head' }, h('h2', {}, 'Jedlo a regenerácia'), h('span', { class: 'small muted' }, fmtDate(today))),
+      h('div', { class: 'ex-head' }, h('h2', {}, 'Dnes'), h('span', { class: 'small muted' }, fmtDate(today))),
       energyRing(g.kcal),
       h('div', { class: 'compact' }, order.map((k) => progressRow(g[k]))),
       colorLegend(),
     ),
     await supplementsCard(today),
     h('section', { class: 'card' },
-      h('h2', {}, 'Tento týždeň'),
+      h('div', { class: 'ex-head' }, h('h2', {}, 'Tento týždeň'), h('a', { class: 'small', href: '#suhrn' }, 'Súhrn ›')),
       h('div', { class: 'compact' }, weekly.map(progressRow)),
     ),
     nudges.length ? h('section', { class: 'card nudges' }, nudges) : null,
   );
 }
 
+// Riadok zoznamu v štýle Nastavení iPhonu.
+const navRow = (icon, label, href, sub) => h('a', { class: 'set-row-link', href },
+  h('span', { class: 'set-ic', 'aria-hidden': 'true' }, icon),
+  h('span', { class: 'set-txt' }, label, sub ? h('span', { class: 'small muted block' }, sub) : null),
+  h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
+
 async function renderMore() {
   const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
   const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+  const last = await db.get('settings', 'lastBackup');
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: onImportFile });
 
   return h('div', {},
+    h('div', { class: 'set-group-h' }, 'Moje'),
+    h('section', { class: 'card set-group' },
+      navRow('👤', 'Profil a merania', '#profil'),
+      navRow('📊', 'Týždenný súhrn', '#suhrn'),
+      navRow('🔔', 'Pripomienky', '#pripomienky', 'vitamíny, tréning, meranie'),
+      navRow('💊', 'Vitamíny', '#vitaminy'),
+      navRow('🩺', 'Zdravotný súhrn', '#zdravie'),
+    ),
+    h('div', { class: 'set-group-h' }, 'Pravidlá'),
+    h('section', { class: 'card set-group' },
+      navRow('💡', 'Pravidlá a moje tipy', '#tipy', 'čísla, podľa ktorých appka plánuje'),
+      navRow('📚', 'Zdroje a overenie čísel', '#zdroje'),
+    ),
+    h('div', { class: 'set-group-h' }, 'Dáta'),
     h('section', { class: 'card' },
-      h('h2', {}, 'Záloha dát'),
-      h('p', { class: 'muted' }, 'Záloha je jeden súbor .json so všetkými tvojimi dátami. Ulož si ho do Súborov / iCloud Drive. Neposiela sa nikam automaticky.'),
+      h('p', { class: 'small muted' }, last ? `Posledná záloha: ${fmtDate(last.value.slice(0, 10))}.` : 'Ešte nemáš zálohu.', ' Dáta sú len v tomto zariadení.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: onExport }, 'Exportovať zálohu'),
-        h('button', { class: 'btn secondary', onclick: () => fileInput.click() }, 'Importovať zálohu'),
+        h('button', { class: 'btn secondary', onclick: () => fileInput.click() }, 'Obnoviť zo zálohy'),
       ),
       fileInput,
+      h('p', { class: 'small muted' }, persisted ? 'Úložisko je trvalé.' : persisted === false ? 'Úložisko nie je trvalé – pridaj appku na plochu a zálohuj.' : '',
+        est ? ` Využité ${(est.usage / 1024 / 1024).toFixed(1)} MB.` : ''),
     ),
-    h('section', { class: 'card' },
-      h('h2', {}, 'Úložisko'),
-      h('p', {}, persisted === null ? 'Prehliadač nehlási stav úložiska.' :
-        persisted ? 'Úložisko je trvalé – prehliadač ho sám nezmaže.' :
-        'Úložisko nie je označené ako trvalé. Na iPhone pridaj appku na plochu a pravidelne zálohuj.'),
-      est ? h('p', { class: 'muted' }, `Využité: ${(est.usage / 1024 / 1024).toFixed(2)} MB`) : null,
+    h('section', { class: 'card set-group' },
+      navRow('🗑️', 'Vymazať údaje', '#vymazat'),
     ),
-    h('section', { class: 'card' },
-      h('h2', {}, 'Zdravie'),
-      h('div', { class: 'row' },
-        h('a', { class: 'btn secondary', href: '#vitaminy' }, 'Vitamíny'),
-        h('a', { class: 'btn secondary', href: '#zdravie' }, 'Zdravotný súhrn')),
-    ),
-    h('section', { class: 'card' },
-      h('h2', {}, 'Pravidlá a moje tipy'),
-      h('p', { class: 'muted' }, 'Čísla, podľa ktorých appka plánuje. Pridaj vlastný tip z výskumu a prispôsob ich.'),
-      h('a', { class: 'btn secondary', href: '#tipy' }, 'Otvoriť'),
-    ),
-    h('section', { class: 'card' },
-      h('h2', {}, 'Zdroje a overenie čísel'),
-      h('p', { class: 'muted' }, 'Všetky pravidlá, ktoré appka používa, s citáciou a stavom overenia.'),
-      h('a', { class: 'btn secondary', href: '#zdroje' }, 'Zobraziť zdroje'),
-    ),
-    resetCard(),
-    h('section', { class: 'card' },
-      h('p', { class: 'muted small' }, 'Appka neposkytuje lekársku radu. Pri zdravotných otázkach sa obráť na lekára.'),
-    ),
+    h('p', { class: 'muted small center' }, 'Appka neposkytuje lekársku radu. Pri zdravotných otázkach sa obráť na lekára.'),
   );
 }
 
@@ -374,6 +332,10 @@ const RESET_GROUPS = [
   { key: 'supps', label: 'Zoznam vitamínov', on: false, settings: ['supplements'] },
   { key: 'med', label: 'Zdravotný súhrn', on: false, settings: ['medSummary'] },
 ];
+
+function renderReset() {
+  return h('div', {}, resetCard());
+}
 
 function resetCard() {
   const boxes = RESET_GROUPS.map((g) => ({ g, el: h('input', { type: 'checkbox', checked: g.on }) }));

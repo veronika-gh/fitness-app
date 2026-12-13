@@ -1,9 +1,10 @@
 // Výživa: potraviny z obalu, zápis jedla, jedálničky, denný prehľad.
 // Appka NEOBSAHUJE žiadnu databázu potravín – všetky hodnoty zadávaš sama z obalu.
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, hashParams, plural, norm, setHeaderAction } from './ui.js';
+import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, rerender, hashParams, plural, norm, setHeaderAction, emptyState } from './ui.js';
 import { getParams } from './params.js';
 import { dailyGoals, isoAddDays } from './goals.js';
+import { energyRing } from './widgets.js';
 import { inspectNdFile, saveNdFoods } from './ndimport.js';
 
 let progressRow = () => null;
@@ -18,6 +19,7 @@ export const MEALS = [
   ['ine', 'Iné / snack'],
 ];
 const MEAL_LABEL = Object.fromEntries(MEALS);
+const MAIN_MEALS = ['ranajky', 'obed', 'vecera'];
 
 // Polia v poradí ako na obale (EÚ 1169/2011, príloha XV). Na 100 g alebo 100 ml.
 export const NUTRIENTS = [
@@ -229,6 +231,8 @@ export async function renderNutrition() {
   const g = Object.fromEntries(goals.map((x) => [x.key, x]));
   const journal = (await db.get('journal', date)) || { id: date, date };
   const plans = (await db.getAll('mealPlan')).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
+  // Bielkoviny v jednom jedle (Schoenfeld & Aragon 2018: 0,4 g/kg/jedlo).
+  const mealTarget = g.protein.goal ? Math.round((g.protein.goal / P.proteinGPerKg.value) * P.proteinMealGPerKg.value) : null;
 
   const addWater = async (l) => {
     journal.waterL = Math.max(0, Math.round(((Number(journal.waterL) || 0) + l) * 100) / 100);
@@ -242,7 +246,7 @@ export async function renderNutrition() {
     if (value == null) return null;
     const inRange = value >= lo && value <= hi;
     const near = !inRange && (value >= lo - 5 && value <= hi + 5);
-    const lvl = inRange ? 'good' : near ? 'mid' : 'low';
+    const lvl = inRange ? 'good' : 'mid';
     return h('div', { class: 'range-row ' + lvl },
       h('span', {}, label), h('strong', {}, `${value} %`), h('span', { class: 'small muted' }, `cieľ ${lo}–${hi} %`));
   };
@@ -256,12 +260,13 @@ export async function renderNutrition() {
   return h('div', {},
     h('section', { class: 'card' },
       dateNav,
-      progressRow({ ...g.kcal, value: tot.kcal }),
+      energyRing({ ...g.kcal, value: tot.kcal }),
+      h('div', { class: 'compact' },
       progressRow({ ...g.protein, value: tot.protein }),
       progressRow({ ...g.fiber, value: tot.fiber }),
       progressRow({ ...g.salt, value: tot.salt || 0 }),
       progressRow({ ...g.satFat, value: tot.satFat || 0 }),
-      progressRow({ ...g.water, value: Number(journal.waterL) || 0 }),
+      progressRow({ ...g.water, value: Number(journal.waterL) || 0 })),
       h('div', { class: 'row water-btns' },
         h('span', { class: 'small' }, 'Voda:'),
         [0.25, 0.5].map((l) => h('button', { class: 'btn secondary small-btn', onclick: () => addWater(l) }, `+${fmtNum(l)} l`)),
@@ -272,10 +277,9 @@ export async function renderNutrition() {
         rangeRow('Sacharidy', pct(4 * tot.carbs), P.carbPctMin.value, P.carbPctMax.value),
         rangeRow('Tuky', pct(9 * tot.fat), P.fatPctMin.value, P.fatPctMax.value),
         h('div', { class: 'range-row' }, h('span', {}, 'Bielkoviny'), h('strong', {}, `${pct(4 * tot.protein)} %`), h('span', { class: 'small muted' }, `${r1(tot.protein)} g`)),
-        h('p', { class: 'small muted' }, 'Zelená = v rozsahu, oranžová = do 5 % mimo, červená = viac mimo.'),
         sourceRef('efsa2017'),
       ) : null,
-      h('p', { class: 'small muted' }, 'Cieľ vody (EFSA) zahŕňa aj vodu z jedla – vypitej preto môže byť o niečo menej.'),
+
     ),
     ...(await (async () => {
       // Pre prázdne jedlo nájdi posledný deň (max. 7 dní späť), keď si ho mala – na „Zopakovať“.
@@ -293,7 +297,12 @@ export async function renderNutrition() {
         toast(`Pridané: ${prev.length} ${plural(prev.length, 'položka', 'položky', 'položiek')}.`); rerender();
       } }, `↻ ${prevDay === isoAddDays(date, -1) ? 'Ako včera' : 'Ako ' + fmtDate(prevDay)} · ${r0(sumEntries(prev).kcal)} kcal`) : null;
       return h('section', { class: 'card' },
-        h('div', { class: 'ex-head' }, h('h3', {}, label), list.length ? h('span', { class: 'small muted' }, `${r0(sub.kcal)} kcal · B ${r1(sub.protein)} g`) : null),
+        h('div', { class: 'ex-head' }, h('h3', {}, label), list.length ? h('span', { class: 'meal-sum' },
+          h('span', { class: 'small muted' }, `${r0(sub.kcal)} kcal`),
+          mealTarget && MAIN_MEALS.includes(key)
+            ? h('span', { class: 'pchip' + (sub.protein >= mealTarget ? ' ok' : ''), title: `Cieľ bielkovín v jedle: ${mealTarget} g` },
+                sub.protein >= mealTarget ? `B ${r0(sub.protein)} g ✓` : `B ${r0(sub.protein)} / ${mealTarget} g`)
+            : h('span', { class: 'small muted' }, `B ${r1(sub.protein)} g`)) : null),
         list.map((e) => h('a', { class: 'list-item edit-row', href: '#zaznam?id=' + encodeURIComponent(e.id) },
           h('div', { class: 'edit-row-text' },
             h('span', {}, e.name),
@@ -363,7 +372,7 @@ export async function renderAddFood() {
       const favs = all.filter((f) => f.fav).sort((a, b) => a.name.localeCompare(b.name, 'sk'));
       const rec = recent.map((id) => byId[id]).filter((f) => f && !f.fav);
       const rest = all.filter((f) => !f.fav && !recent.includes(f.id) && f.ext !== 'nd').sort((a, b) => a.name.localeCompare(b.name, 'sk'));
-      if (!all.length) { list.replaceChildren(h('p', { class: 'muted pad' }, 'Zatiaľ nemáš žiadne potraviny.')); return; }
+      if (!all.length) { list.replaceChildren(emptyState('🥣', 'Zatiaľ nemáš žiadne potraviny. Pridaj vlastnú nižšie alebo si v Moje potraviny načítaj Rohlík či NutriDatabázi.')); return; }
       list.replaceChildren(...[
         favs.length ? [head('★ Obľúbené'), ...favs.map(item)] : [],
         rec.length ? [head('Naposledy'), ...rec.map(item)] : [],
@@ -507,7 +516,7 @@ export async function renderFoods() {
     const src = tab === 'moje' ? own : tab === 'rohlik' ? rohlik : nd;
     if (tab === 'nd' && !nd.length) { list.replaceChildren(ndImportCard()); return; }
     let items = src.filter((f) => !s || norm(f.name + ' ' + (f.brand || '') + ' ' + (f.cat || '')).includes(s));
-    if (!items.length) { list.replaceChildren(h('p', { class: 'muted' }, tab === 'moje' && !own.length ? 'Zatiaľ žiadne vlastné potraviny. Pridáš ich cez + hore.' : 'Nič sa nenašlo.')); return; }
+    if (!items.length) { list.replaceChildren(tab === 'moje' && !own.length ? emptyState('🥣', 'Zatiaľ žiadne vlastné potraviny. Pridáš ich cez + hore.') : h('p', { class: 'muted' }, 'Nič sa nenašlo.')); return; }
     const total = items.length;
     if (tab !== 'moje' && !s) items = items.slice(0, 50);
     if (tab === 'rohlik') { list.replaceChildren(...[...items.map(row), total > items.length ? h('p', { class: 'small muted' }, `Zobrazených ${items.length} z ${total} – hľadaj podľa názvu.`) : null].filter(Boolean)); return; }
@@ -718,7 +727,7 @@ export async function renderMealPlans() {
     h('section', { class: 'card' },
       list.length ? list.map((p) => h('a', { class: 'list-item edit-row', href: '#jedalnicek?id=' + encodeURIComponent(p.id) },
         h('div', { class: 'edit-row-text' }, h('strong', {}, p.name), h('span', { class: 'small muted' }, `${r0(kcalOf(p))} kcal`)),
-        h('span', { class: 'edit-btn' }, 'Upraviť ›'))) : h('p', { class: 'muted' }, 'Zatiaľ žiadne.'),
+        h('span', { class: 'edit-btn' }, 'Upraviť ›'))) : emptyState('📋', 'Zatiaľ nemáš jedálniček.'),
     ),
   );
 }

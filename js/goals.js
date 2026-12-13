@@ -66,7 +66,7 @@ export function ageFrom(birthDate, today = new Date()) {
 }
 
 // Posledná zapísaná hodnota danej veličiny k dátumu (merania nemusia mať všetky hodnoty).
-async function latestValue(key, upTo) {
+export async function latestValue(key, upTo) {
   const rows = (await db.getAll('bodyWeight')).filter((r) => r[key] != null && r.date <= upTo);
   rows.sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || '').localeCompare(b.createdAt || ''));
   return rows.length ? rows[rows.length - 1][key] : null;

@@ -589,3 +589,61 @@ header h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; wh
 .sheet-group .sheet-item:last-child { border-bottom: 0; }
 .sheet-cancel { border-radius: 14px; font-weight: 700; border: 0; }
 .ring-fg.zero { stroke-opacity: 0; }
+
+/* ---------- v3b ---------- */
+/* Zdroj zbalený pod „Zdroj ›“ */
+details.src { margin-top: 6px; }
+details.src > summary { cursor: pointer; list-style: none; font-size: 12.5px; color: var(--muted); font-weight: 600; display: inline-block; }
+details.src > summary::-webkit-details-marker { display: none; }
+details.src > summary::after { content: ' ›'; }
+details.src[open] > summary::after { content: ' ⌄'; }
+details.src > span { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+/* Prázdne stavy */
+.empty { text-align: center; padding: 14px 8px 6px; color: var(--muted); }
+.empty-ic { font-size: 34px; line-height: 1; margin-bottom: 8px; opacity: .9; }
+.empty p { margin: 0 0 12px; }
+
+/* Bielkoviny pri jedle */
+.meal-sum { display: inline-flex; gap: 8px; align-items: center; }
+.pchip { font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--fill); color: var(--muted); }
+.pchip.ok { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+
+/* Okrúhle odškrtnutie série */
+.set-row { grid-template-columns: 22px 1fr 1fr 44px 32px; }
+.set-row .chk { justify-content: center; font-size: 0; gap: 0; }
+.set-row .chk input { -webkit-appearance: none; appearance: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--border); background: var(--card); cursor: pointer; display: grid; place-items: center; transition: background .15s, border-color .15s, transform .1s; margin: 0; }
+.set-row .chk input:checked { background: var(--good); border-color: var(--good); }
+.set-row .chk input:checked::after { content: ''; width: 9px; height: 16px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+.set-row .chk input:active { transform: scale(.9); }
+
+/* Viac – zoznam ako v Nastaveniach */
+.set-group-h { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 6px 6px; }
+.set-group { padding: 0 0 0 14px; overflow: hidden; }
+.set-row-link { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 0; color: var(--text); text-decoration: none; border-bottom: .5px solid var(--border); -webkit-tap-highlight-color: transparent; }
+.set-row-link:last-child { border-bottom: 0; }
+.set-row-link:active { opacity: .55; }
+.set-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--fill); display: grid; place-items: center; font-size: 17px; flex: none; }
+.set-txt { flex: 1; min-width: 0; font-weight: 500; }
+.chev { color: color-mix(in srgb, var(--muted) 70%, transparent); font-size: 22px; line-height: 1; }
+.center { text-align: center; }
+
+/* Pripomienky */
+.rem-row { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: .5px solid var(--border); }
+.rem-row:last-child { border-bottom: 0; }
+.rem-main { min-width: 0; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.time-in { font: inherit; font-size: 16px; padding: 6px 8px; max-width: 120px; border-radius: 10px; border: 0; background: var(--fill); color: var(--text); }
+.day-pick { grid-column: 1 / -1; display: flex; gap: 6px; }
+.day-btn { flex: 1; min-height: 36px; border-radius: 10px; border: 0; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.day-btn.on { background: var(--accent); color: var(--accent-text); }
+input.switch { -webkit-appearance: none; appearance: none; width: 51px; height: 31px; border-radius: 999px; background: var(--border); position: relative; flex: none; cursor: pointer; transition: background .2s; margin: 0; }
+input.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: transform .2s; }
+input.switch:checked { background: var(--good); }
+input.switch:checked::after { transform: translateX(20px); }
+
+/* Týždenný súhrn */
+.sum-h { margin: 16px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.sum-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sum-stat { background: var(--fill); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.sum-stat strong { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.sum-stat.ok strong { color: var(--good); }

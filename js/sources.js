@@ -23,6 +23,11 @@ export const SOURCES = {
     doi: '10.1249/MSS.0000000000003897',
     pmid: '41843416',
   },
+  schoenfeld2018: {
+    cite: 'Schoenfeld BJ, Aragon AA. How much protein can the body use in a single meal for muscle-building? Implications for daily protein distribution. J Int Soc Sports Nutr. 2018;15:10.',
+    doi: '10.1186/s12970-018-0215-1',
+    pmid: '29497353',
+  },
   morton2018: {
     cite: 'Morton RW, et al. A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength in healthy adults. Br J Sports Med. 2018;52(6):376-384.',
     doi: '10.1136/bjsports-2017-097608',
@@ -88,6 +93,7 @@ export const RULES = [
   { area: 'Energia', text: 'Pokojový výdaj (Mifflin-St Jeor), ženy: 10 × hmotnosť (kg) + 6,25 × výška (cm) − 5 × vek (r) − 161.', src: 'mifflin1990', status: 'abstract' },
   { area: 'Energia', text: 'Celkový výdaj = pokojový výdaj × PAL. EFSA používa PAL 1,4 (sedavý), 1,6 (stredne aktívny), 1,8 (aktívny), 2,0 (veľmi aktívny). EFSA sama počíta pokojový výdaj inou rovnicou (Henry 2005) – kombinácia s Mifflin-St Jeor je odhad.', src: 'efsa2017', status: 'full' },
   { area: 'Bielkoviny', text: 'Pri silovom tréningu nad ~1,62 g/kg/deň (95 % CI 1,03–2,20) už ďalšie zvyšovanie neprinieslo väčší prírastok svalovej hmoty. Bod zlomu nebol štatisticky významný (p = 0,079).', src: 'morton2018', status: 'full' },
+  { area: 'Bielkoviny', text: 'Rozloženie počas dňa: cieľ 0,4 g/kg v jednom jedle, aspoň 4 jedlá, spolu min. 1,6 g/kg/deň (horná hranica ~0,55 g/kg/jedlo). Appka ukazuje bielkoviny pri každom jedle.', src: 'schoenfeld2018', status: 'abstract' },
   { area: 'Bielkoviny', text: 'Referenčný príjem (PRI) pre dospelých: 0,83 g/kg/deň.', src: 'efsa2017', status: 'full' },
   { area: 'Makroživiny', text: 'Sacharidy 45–60 % energie, tuky 20–35 % energie, vláknina 25 g/deň (dospelí).', src: 'efsa2017', status: 'full' },
   { area: 'Potraviny', text: 'Kontrola údajov z obalu: energia = 4 kcal/g sacharidy + 4 kcal/g bielkoviny + 9 kcal/g tuky + 2 kcal/g vláknina (ďalšie zložky ako polyoly alebo alkohol majú iné koeficienty). Pri veľkom rozdiele appka upozorní na možný preklep.', src: 'eu1169', status: 'full' },
@@ -110,6 +116,7 @@ export const PARAMS = {
   cardioMinWeek:     { label: 'Kardio (stredná intenzita) za týždeň', unit: 'min', def: 150, min: 0, max: 1500, src: 'who2020', status: 'full', area: 'Cvičenie' },
   strengthDaysWeek:  { label: 'Silový tréning – dní v týždni', unit: 'dni', def: 2, min: 0, max: 7, src: 'who2020', status: 'full', area: 'Cvičenie' },
   setsPerMuscleWeek: { label: 'Série na svalovú skupinu za týždeň', unit: 'sérií', def: 10, min: 0, max: 40, src: 'acsm2026', status: 'full', area: 'Cvičenie' },
+  proteinMealGPerKg: { label: 'Bielkoviny v jednom jedle', unit: 'g/kg/jedlo', def: 0.4, min: 0.2, max: 0.8, src: 'schoenfeld2018', status: 'abstract', area: 'Výživa' },
   proteinGPerKg:     { label: 'Bielkoviny', unit: 'g/kg/deň', def: 1.6, min: 0.5, max: 3.5, src: 'morton2018', status: 'full', area: 'Výživa' },
   carbPctMin:        { label: 'Sacharidy – minimum', unit: '% energie', def: 45, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },
   carbPctMax:        { label: 'Sacharidy – maximum', unit: '% energie', def: 60, min: 0, max: 100, src: 'efsa2017', status: 'full', area: 'Výživa' },

@@ -2,7 +2,7 @@
 // Zoznam: settings 'supplements' = [{ id, name, dose, time: 'rano'|'vecer'|'oboje', active }]
 // Odškrtnuté: journal[date].supps = { ['id@rano'|'id@vecer']: { name, dose, slot, at } } (kópia pre históriu)
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, rerender, hashArg } from './ui.js';
+import { h, toast, todayISO, fmtDate, rerender, hashArg, emptyState } from './ui.js';
 import { isoAddDays } from './goals.js';
 
 export async function getSupplements() {
@@ -12,9 +12,9 @@ const saveList = (list) => db.put('settings', { id: 'supplements', value: list }
 
 export const SLOTS = { rano: 'Ráno', vecer: 'Večer' };
 const TIMES = { rano: 'Ráno', vecer: 'Večer', oboje: 'Ráno aj večer' };
-const slotsOf = (s) => (s.time === 'oboje' ? ['rano', 'vecer'] : [s.time === 'vecer' ? 'vecer' : 'rano']);
+export const slotsOf = (s) => (s.time === 'oboje' ? ['rano', 'vecer'] : [s.time === 'vecer' ? 'vecer' : 'rano']);
 const key = (s, slot) => `${s.id}@${slot}`;
-const isTaken = (t, s, slot) => !!(t[key(s, slot)] || (slot === 'rano' && t[s.id])); // t[s.id] = starší zápis bez času
+export const isTaken = (t, s, slot) => !!(t[key(s, slot)] || (slot === 'rano' && t[s.id])); // t[s.id] = starší zápis bez času
 
 async function toggle(date, s, slot) {
   const j = (await db.get('journal', date)) || { id: date, date };
@@ -99,8 +99,8 @@ export async function renderSupplements() {
 
   return h('div', {},
     h('section', { class: 'card' },
-      h('p', { class: 'small muted' }, 'Čo užívaš a koľko. Každý deň si to odškrtneš na Prehľade. Appka k tomu nič neodporúča.'),
-      list.length ? list.map(row) : h('p', { class: 'muted' }, 'Zatiaľ nič.'),
+      h('p', { class: 'small muted' }, 'Odškrtávaš ich na Prehľade. Appka nič neodporúča.'),
+      list.length ? list.map(row) : emptyState('💊', 'Zatiaľ nemáš žiadne vitamíny. Pridaj ich nižšie.'),
     ),
     h('section', { class: 'card' }, h('h2', {}, 'Pridať'), form),
     history ? h('section', { class: 'card' }, h('h2', {}, 'Posledných 14 dní'), history) : null,

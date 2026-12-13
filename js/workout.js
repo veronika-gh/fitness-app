@@ -1,6 +1,6 @@
 // Obrazovky cvičenia: prehľad s kalendárom, deň, tréning, šablóny, cviky.
 import * as db from './db.js';
-import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, rerender, hashArg, norm } from './ui.js';
+import { h, toast, todayISO, fmtDate, fmtNum, parseNum, sourceRef, lineChart, rerender, hashArg, norm, emptyState } from './ui.js';
 import { getParams } from './params.js';
 import { isoAddDays, weekStart, percent, level, sleepFor, weekOpen } from './goals.js';
 import {
@@ -91,7 +91,7 @@ export async function renderTraining() {
   return h('div', {},
     h('section', { class: 'card' },
       h('h2', {}, 'Dnes'),
-      todays.length ? todays.map(workoutListItem) : h('p', { class: 'muted' }, 'Na dnes nemáš nič naplánované.'),
+      todays.length ? todays.map(workoutListItem) : emptyState('🌿', 'Na dnes nemáš nič naplánované.'),
       h('a', { class: 'btn', href: '#den?' + today }, '+ Pridať tréning na dnes'),
     ),
     await calendar(month),
