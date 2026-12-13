@@ -62,7 +62,7 @@ const r0 = (v) => fmtNum(v, 0);
 const r1 = (v) => fmtNum(v, 1);
 
 async function foods() {
-  const own = (await db.getAll('foods')).filter((f) => !f.deleted && !(f.recipe && !(f.recipe.items || []).length));
+  const own = (await db.getAll('foods')).filter((f) => !f.deleted && !(f.recipe && !f.recipe.manual && !(f.recipe.items || []).length));
   return own;
 }
 
@@ -98,9 +98,18 @@ export function computeRecipe(recipe, foodsById) {
 async function saveRecipe(f) {
   const byId = Object.fromEntries((await allFoodsRaw()).map((x) => [x.id, x]));
   const c = computeRecipe(f.recipe, byId);
-  f.per100 = c.per100;
+  if (f.recipe.manual) {
+    // Hodnoty na 100 g zadané ručne – suroviny sa nepočítajú.
+    const m = f.recipe.manualPer100 || {};
+    f.per100 = Object.fromEntries(NKEYS.map((k) => [k, m[k] ?? null]));
+    const pg = f.recipe.portionGrams > 0 ? f.recipe.portionGrams
+      : f.recipe.servings > 0 && f.recipe.cookedWeight > 0 ? f.recipe.cookedWeight / f.recipe.servings : null;
+    f.portions = pg ? [{ name: '1 porcia', grams: Math.round(pg) }] : [];
+  } else {
+    f.per100 = c.per100;
+    f.portions = c.portion ? [{ name: '1 porcia', grams: Math.round(c.portion) }] : [];
+  }
   f.basis = 'g';
-  f.portions = c.portion ? [{ name: '1 porcia', grams: Math.round(c.portion) }] : [];
   f.updatedAt = new Date().toISOString();
   await db.put('foods', f);
   return c;
@@ -108,7 +117,7 @@ async function saveRecipe(f) {
 
 // Po zmene potraviny prepočítaj recepty, ktoré ju obsahujú.
 async function recomputeRecipesUsing(foodId) {
-  for (const r of (await db.getAll('foods')).filter((x) => x.recipe && !x.deleted && x.recipe.items.some((it) => it.foodId === foodId))) {
+  for (const r of (await db.getAll('foods')).filter((x) => x.recipe && !x.deleted && !x.recipe.manual && x.recipe.items.some((it) => it.foodId === foodId))) {
     await saveRecipe(r);
   }
 }
@@ -151,11 +160,22 @@ export async function renderRecipe() {
   search.addEventListener('input', draw);
 
   const missingGrams = f.recipe.items.some((it) => !(it.grams > 0));
+  const manual = !!f.recipe.manual;
+  const nameCard = h('section', { class: 'card form' },
+    h('label', {}, 'Názov jedla', h('input', { value: f.name || '', placeholder: 'napr. Kuracie rizoto', onchange: async (ev) => { f.name = ev.target.value.trim() || 'Uvarené jedlo'; await save(false); } })),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Ako zadať výživové hodnoty' },
+      h('button', { type: 'button', class: 'seg-btn' + (manual ? '' : ' on'), 'aria-pressed': String(!manual), onclick: async () => { if (manual) { f.recipe.manual = false; await save(); } } }, 'Zo surovín'),
+      h('button', { type: 'button', class: 'seg-btn' + (manual ? ' on' : ''), 'aria-pressed': String(manual), onclick: async () => {
+        if (manual) return;
+        // Predvyplň tým, čo doteraz vyšlo zo surovín – dá sa prepísať.
+        if (!f.recipe.manualPer100 && c.weight) f.recipe.manualPer100 = Object.fromEntries(NKEYS.map((k) => [k, c.per100[k] == null ? null : Number(c.per100[k].toFixed(k === 'kcal' ? 0 : k === 'salt' ? 2 : 1))]));
+        f.recipe.manual = true; await save();
+      } }, 'Ručne na 100 g')),
+  );
+  if (manual) return h('div', {}, nameCard, manualCard(f, save), actionsCard(f));
 
   return h('div', {},
-    h('section', { class: 'card form' },
-      h('label', {}, 'Názov jedla', h('input', { value: f.name || '', placeholder: 'napr. Kuracie rizoto', onchange: async (ev) => { f.name = ev.target.value.trim() || 'Uvarené jedlo'; await save(false); } })),
-    ),
+    nameCard,
     h('section', { class: 'card form' },
       h('h2', {}, 'Suroviny'),
       f.recipe.items.length ? f.recipe.items.map((it, i) => {
@@ -192,7 +212,12 @@ export async function renderRecipe() {
       ] : h('p', { class: 'muted' }, 'Pridaj suroviny s gramami.'),
       h('span', { class: 'src unverified' }, 'Odhad: počíta sa so zmenou hmotnosti varením (voda), nie s úbytkom živín.'),
     ),
-    h('section', { class: 'card' }, h('div', { class: 'row' },
+    actionsCard(f),
+  );
+}
+
+function actionsCard(f) {
+  return h('section', { class: 'card' }, h('div', { class: 'row' },
       h('a', { class: 'btn', href: '#potraviny' }, 'Hotovo'),
       h('a', { class: 'btn secondary', href: '#jedlo?food=' + encodeURIComponent(f.id) + '&date=' + todayISO() }, 'Zapísať, že som jedla'),
       h('button', { class: 'btn secondary', onclick: async () => {
@@ -205,7 +230,48 @@ export async function renderRecipe() {
         if (!confirm(`Zmazať „${f.name}“? Už zapísané jedlá ostanú.`)) return;
         f.deleted = true; await db.put('foods', f); location.hash = 'potraviny';
       } }, 'Zmazať'),
-    )),
+    ));
+}
+
+// Ručne zadané hodnoty na 100 g (napr. vypočítané v inej appke alebo z receptu).
+function manualCard(f, save) {
+  const m = (f.recipe.manualPer100 ||= {});
+  const msg = h('p', { class: 'small' });
+  const check = () => {
+    const req = ['kcal', 'fat', 'carbs', 'protein'];
+    if (req.some((k) => m[k] == null)) { msg.className = 'small warn-text'; msg.textContent = 'Vyplň aspoň energiu, tuky, sacharidy a bielkoviny.'; return; }
+    const v = validate(m, 'g');
+    msg.className = 'small ' + (v.hard || v.soft ? 'warn-text' : 'muted');
+    msg.textContent = v.hard || v.soft || `Z makroživín vychádza ${r0(kcalFromMacros(m))} kcal na 100 g.`;
+  };
+  const field = (n) => h('label', {}, `${n.label} (${n.unit})${n.optional ? ' – nepovinné' : ''}`,
+    h('input', { class: 'num', type: 'text', inputmode: 'decimal', value: m[n.key] != null ? String(m[n.key]).replace('.', ',') : '',
+      onchange: async (ev) => {
+        const v = parseNum(ev.target.value);
+        if (Number.isNaN(v) || (v !== null && (v < 0 || v > n.max))) { ev.target.value = m[n.key] != null ? String(m[n.key]).replace('.', ',') : ''; return toast(`Hodnota musí byť 0–${n.max} ${n.unit}.`); }
+        const prev = m[n.key]; m[n.key] = v;
+        if (validate({ ...m, kcal: m.kcal ?? 0 }, 'g').hard && v !== null) { const err = validate({ ...m, kcal: m.kcal ?? 0 }, 'g').hard; m[n.key] = prev; ev.target.value = prev != null ? String(prev).replace('.', ',') : ''; return toast(err); }
+        await save(false); check();
+      } }));
+  setTimeout(check, 0);
+  return h('div', {},
+    h('section', { class: 'card form' },
+      h('h2', {}, 'Hodnoty na 100 g'),
+      h('p', { class: 'small muted' }, 'Zadaj hodnoty, ktoré si vypočítala sama (na 100 g hotového jedla). Suroviny sa vtedy nepočítajú.'),
+      NUTRIENTS.map(field),
+      msg,
+    ),
+    h('section', { class: 'card form' },
+      h('h2', {}, 'Porcia (nepovinné)'),
+      h('label', {}, 'Hmotnosť jednej porcie (g)',
+        h('input', { class: 'num', type: 'text', inputmode: 'decimal', value: f.recipe.portionGrams != null ? String(f.recipe.portionGrams).replace('.', ',') : '',
+          onchange: async (ev) => {
+            const v = parseNum(ev.target.value);
+            if (Number.isNaN(v) || (v !== null && (v <= 0 || v > 5000))) { ev.target.value = f.recipe.portionGrams ?? ''; return toast('Skontroluj hodnotu.'); }
+            f.recipe.portionGrams = v; await save(false);
+          } }),
+        h('span', { class: 'small muted block' }, 'Pri zapisovaní sa potom ponúkne „1 porcia“.')),
+    ),
   );
 }
 
